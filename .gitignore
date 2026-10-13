@@ -218,3 +218,20 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Ramz: never commit data or model weights
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.wav
+*.npy
+*.npz
+*.pt
+*.pth
+*.ckpt
+*.safetensors 
