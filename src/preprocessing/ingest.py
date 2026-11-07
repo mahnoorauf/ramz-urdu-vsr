@@ -123,10 +123,15 @@ def load_labels(path):
                                 label_source="labels_csv") for r in csv.DictReader(f)}
 
 
-def load_phrase_ids(path, n_default):
+def load_phrase_ids(path, n_default, script_only=False):
+    """Phrase IDs in recording order. Rows without an id (grammar-only phrases that were never
+    recorded) are skipped. With script_only, keep only rows marked in_30_phrase_script == 1."""
     if path:
         with open(path, newline="", encoding="utf-8-sig") as f:
-            return [r["id"] for r in csv.DictReader(f)]
+            rows = [r for r in csv.DictReader(f) if (r.get("id") or "").strip()]
+        if script_only:
+            rows = [r for r in rows if (r.get("in_30_phrase_script") or "").strip() == "1"]
+        return [r["id"].strip() for r in rows]
     return [f"P{i:02d}" for i in range(1, n_default + 1)]
 
 
@@ -397,6 +402,8 @@ def main():
     ap.add_argument("--out", default="data/processed")
     ap.add_argument("--manifest", default="data/metadata/manifest.csv")
     ap.add_argument("--phrases", help="phrases.csv with an id column, in recording order")
+    ap.add_argument("--script-only", action="store_true",
+                    help="with --phrases: use only rows marked in_30_phrase_script=1 (P01-P30)")
     ap.add_argument("--n-phrases", type=int, default=30, help="list length if no phrases.csv is given")
     ap.add_argument("--takes-per-phrase", type=int, default=1, help="consecutive clips per phrase")
     ap.add_argument("--first-speaker", type=int, default=1, help="number of the first speaker found, e.g. 3 -> S03")
@@ -407,10 +414,18 @@ def main():
     files = [src] if src.is_file() else [p for p in src.iterdir() if p.suffix.lower() in VIDEO_EXT]
     if not files:
         sys.exit("no video files found")
-    ids = load_phrase_ids(a.phrases, a.n_phrases)
+    ids = load_phrase_ids(a.phrases, a.n_phrases, a.script_only)
     labels = auto_labels(files, ids, a.takes_per_phrase, CONFIG["session_gap"], a.first_speaker)
     if a.labels:
         labels.update(load_labels(a.labels))
+    ids_used = {}
+    for f in files:
+        lb = labels[f.name]
+        ids_used.setdefault((lb["speaker"], lb["phrase_id"], lb["take"]), []).append(f.name)
+    clash = {k: v for k, v in ids_used.items() if len(v) > 1}
+    if clash:
+        sys.exit("Two clips share the same speaker/phrase/take, one would overwrite the other:\n" +
+                 "\n".join(f"  {k}: {v}" for k, v in clash.items()) + "\nFix labels.csv (use take 2 for a repeat).")
     out = Path(a.out)
     rows = []
     for f in sorted(files, key=recorded_at):

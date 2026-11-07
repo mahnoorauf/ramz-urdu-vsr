@@ -62,3 +62,36 @@ def test_crop_levels_a_tilted_face_and_centres_the_mouth():
     assert abs(xs.mean() - 48) < 3 and abs(ys.mean() - 48) < 3  # mouth ends up in the middle
     assert abs(P[0][2] - (-15)) < 0.5 or abs(P[0][2] - 15) < 0.5
     assert inside
+
+
+def test_phrase_loader_skips_unrecorded_rows_and_script_filter():
+    p = Path(__file__).resolve().parents[1] / "data" / "metadata" / "phrases.csv"
+    allrec = ingest.load_phrase_ids(p, 30)
+    script = ingest.load_phrase_ids(p, 30, script_only=True)
+    assert allrec == [f"P{i:02d}" for i in range(1, 41)]   # 40 recorded phrases, blank-id rows skipped
+    assert script == [f"P{i:02d}" for i in range(1, 31)]   # the 30-phrase script
+
+
+# ---- label_clips ----
+import label_clips  # noqa: E402
+
+
+def test_urdu_normalisation_ignores_spacing_diacritics_and_letter_variants():
+    assert label_clips.norm_ur("مدد  کرو۔") == label_clips.norm_ur("مدد کرو")
+    assert label_clips.norm_ur("کھڑکی") == label_clips.norm_ur("كھڑكی")  # Arabic kaf variant
+
+
+def test_distinct_assignment_fixes_a_near_miss_between_two_clips():
+    # two clips both look most like phrase 0, but clip 1 is nearly as close to phrase 1: must not share
+    S = np.array([[0.95, 0.20, 0.1], [0.90, 0.85, 0.1]])
+    assert label_clips.assign_distinct(S).tolist() == [0, 1]
+
+
+def test_assignment_with_more_clips_than_phrases_falls_back_to_argmax():
+    S = np.array([[0.9, 0.1], [0.8, 0.2], [0.1, 0.7]])
+    assert label_clips.assign_distinct(S).tolist() == [0, 0, 1]
+
+
+def test_score_matrix_picks_the_spoken_phrase():
+    S = label_clips.score_matrix(["مجھے سنو"], ["مدد کرو", "مجھے سنو", "مجھے دیکھو"])
+    assert S[0].argmax() == 1 and S[0][1] == 1.0
