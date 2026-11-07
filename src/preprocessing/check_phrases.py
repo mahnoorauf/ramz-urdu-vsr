@@ -22,6 +22,8 @@ def check(path):
     rows = list(csv.DictReader(open(path, newline="", encoding="utf-8-sig")))
     problems, seen = [], set()
     for r in rows:
+        if not (r.get("id") or "").strip():  # grammar-only phrase, never recorded: nothing to check
+            continue
         rid, roman = r["id"].strip(), norm(r.get("roman", ""))
         if not roman:
             problems.append(f"{rid}: roman phrase is empty")

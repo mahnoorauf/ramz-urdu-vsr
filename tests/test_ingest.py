@@ -62,3 +62,11 @@ def test_crop_levels_a_tilted_face_and_centres_the_mouth():
     assert abs(xs.mean() - 48) < 3 and abs(ys.mean() - 48) < 3  # mouth ends up in the middle
     assert abs(P[0][2] - (-15)) < 0.5 or abs(P[0][2] - 15) < 0.5
     assert inside
+
+
+def test_phrase_loader_skips_unrecorded_rows_and_script_filter():
+    p = Path(__file__).resolve().parents[1] / "data" / "metadata" / "phrases.csv"
+    allrec = ingest.load_phrase_ids(p, 30)
+    script = ingest.load_phrase_ids(p, 30, script_only=True)
+    assert allrec == [f"P{i:02d}" for i in range(1, 41)]   # 40 recorded phrases, blank-id rows skipped
+    assert script == [f"P{i:02d}" for i in range(1, 31)]   # the 30-phrase script
