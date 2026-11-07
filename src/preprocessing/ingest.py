@@ -418,6 +418,14 @@ def main():
     labels = auto_labels(files, ids, a.takes_per_phrase, CONFIG["session_gap"], a.first_speaker)
     if a.labels:
         labels.update(load_labels(a.labels))
+    ids_used = {}
+    for f in files:
+        lb = labels[f.name]
+        ids_used.setdefault((lb["speaker"], lb["phrase_id"], lb["take"]), []).append(f.name)
+    clash = {k: v for k, v in ids_used.items() if len(v) > 1}
+    if clash:
+        sys.exit("Two clips share the same speaker/phrase/take, one would overwrite the other:\n" +
+                 "\n".join(f"  {k}: {v}" for k, v in clash.items()) + "\nFix labels.csv (use take 2 for a repeat).")
     out = Path(a.out)
     rows = []
     for f in sorted(files, key=recorded_at):
