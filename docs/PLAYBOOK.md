@@ -71,11 +71,11 @@ Do Stage 2 from CLAUDE.md. Show me the capture-gap distribution before choosing 
 **Check:** one person per session; odd-sized sessions noted.
 
 ## Stage 3. Labelling
-**Before running it,** put your phrases in `configs/phrases.csv` (columns: `phrase_id, urdu_text, roman_text, words, minimal_pair_group, target_contrast, notes`; P01-P30 in sheet order) and fill in the recording order below.
-**Why:** wrong labels silently ruin every model. Session order gives a draft; local Whisper transcription checks that clip 7 really says phrase 7 and catches skips and retakes.
+**Before running it,** verify the draft `minimal_pair_group` and `target_contrast` columns in `data/metadata/phrases.csv` (the single source of truth for phrases) and have the recording sheet at hand.
+**Why:** wrong labels silently ruin every model. Clips were recorded in random order, so local Whisper transcription is the main labelling signal, and your review of the recording sheet is the final word.
 ```
-Do Stage 3 from CLAUDE.md. Recording order: <e.g. "each speaker read the whole sheet once, P01 to P30, in order">.
-Follow the steps exactly: speakers first (wait for my confirmation), then draft labels, then local Whisper verification, then the report (wait for my approval). Only after I approve, copy the files into data/dataset/ with the S01_P01_R01 naming and write labels.csv. Then do the text normalisation, encodings and the CTC feasibility check.
+Do Stage 3 from CLAUDE.md. Clips were recorded in random phrase order; the phrase per clip is on the recording sheet.
+Follow the steps exactly: speakers first (wait for my confirmation), then Whisper large-v3 labels, then the report (wait for my approval). Only after I approve, copy the files into data/dataset/ with the S01_P01_T1 naming and write data/metadata/labels.csv. Then do the text normalisation, encodings and the CTC feasibility check.
 ```
 **Check:** per-speaker phrases x repetitions table looks complete; review every low-confidence clip yourself before approving.
 
@@ -144,8 +144,8 @@ Claude Code's Stage 1 report will add specifics. Baseline:
 - More repetitions per phrase help results more than anything else (aim for 3-5 per speaker).
 
 ## Things only you can provide
-1. `configs/phrases.csv` (the 30 phrases, plus minimal-pair groups and target contrasts).
-2. The recording order and repetitions.
-3. Speaker attributes (gender, facial hair, glasses) in `configs/speakers.csv`.
+1. Verified minimal-pair groups and target contrasts in `data/metadata/phrases.csv` (currently drafts).
+2. The recording sheet (phrase per clip) and repetitions.
+3. Speaker attributes (gender, facial hair, glasses) in `data/metadata/speakers.csv`.
 4. Whether WhatsApp clips may be used for evaluation, and whether originals can be obtained.
 5. Confirmation that every speaker signed a consent form.

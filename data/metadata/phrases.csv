@@ -1,68 +1,68 @@
-id,urdu,roman,english,template,split,recorded,word_count,in_30_phrase_script
-P01,دروازہ کھولو,darwaza kholo,Open the door,G1,train,1,2,1
-P02,دروازہ بند کرو,darwaza band karo,Close the door,G1,train,1,3,1
-P03,کھڑکی کھولو,khirki kholo,Open the window,G1,train,1,2,1
-P04,کھڑکی بند کرو,khirki band karo,Close the window,G1,withheld,1,3,1
-P05,لائٹ جلاؤ,light jalao,Turn on the light,G2,train,1,2,1
-P06,لائٹ بند کرو,light band karo,Turn off the light,G2,train,1,3,1
-P07,پنکھا چلاؤ,pankha chalao,Turn on the fan,G2,train,1,2,1
-P08,پنکھا بند کرو,pankha band karo,Turn off the fan,G2,train,1,3,1
-P09,پانی لاؤ,pani lao,Bring water,G3,train,1,2,1
-P10,کتاب لاؤ,kitab lao,Bring the book,G3,train,1,2,1
-P11,کتاب رکھو,kitab rakho,Put down the book,G3,train,1,2,1
-P12,فون لاؤ,phone lao,Bring the phone,G3,train,1,2,1
-P13,یہاں آؤ,yahan aao,Come here,G4,train,1,2,1
-P14,وہاں جاؤ,wahan jao,Go there,G4,train,1,2,1
-P15,اندر آؤ,andar aao,Come inside,G4,train,1,2,1
-P16,باہر جاؤ,bahar jao,Go outside,G4,train,1,2,1
-P17,یہاں بیٹھو,yahan baitho,Sit here,G4,train,1,2,1
-P18,وہاں بیٹھو,wahan baitho,Sit there,G4,withheld,1,2,1
-P19,دائیں مڑو,dayen muro,Turn right,G5,train,1,2,1
-P20,بائیں مڑو,bayen muro,Turn left,G5,train,1,2,1
-P21,اوپر دیکھو,ooper dekho,Look up,G6,train,1,2,1
-P22,نیچے دیکھو,neeche dekho,Look down,G6,train,1,2,1
-P23,آہستہ بولو,aahista bolo,Speak slowly,G7,train,1,2,1
-P24,جلدی آؤ,jaldi aao,Come quickly,G7,train,1,2,1
-P25,دوبارہ بولو,dobara bolo,Speak again,G7,train,1,2,1
-P26,ذرا رکو,zara ruko,Wait a moment,G8,train,1,2,1
-P27,یہاں رکو,yahan ruko,Stop here,G4,train,1,2,1
-P28,مدد کرو,madad karo,Help,G10,train,1,2,1
-P29,مجھے سنو,mujhe suno,Listen to me,G9,train,1,2,1
-P30,مجھے دیکھو,mujhe dekho,Look at me,G9,withheld,1,2,1
-P31,براہ کرم دروازہ کھول دو,barah karam darwaza khol do,Please open the door,G11,train,1,5,0
-P32,براہ کرم کھڑکی بند کرو,barah karam khirki band karo,Please close the window,G12,train,1,5,0
-P33,ذرا یہاں بیٹھ کر انتظار کرو,zara yahan baith kar intezar karo,Please sit here and wait,G13,train,1,6,0
-P34,مجھے وہ کتاب ابھی دو,mujhe woh kitab abhi do,Give me that book now,G14,train,1,5,0
-P35,پانی کی بوتل یہاں رکھو,pani ki botal yahan rakho,Put the water bottle here,G15,train,1,5,0
-P36,براہ کرم آہستہ آہستہ بولو,barah karam aahista aahista bolo,Please speak slowly,G16,train,1,5,0
-P37,لائٹ بند کر کے آؤ,light band kar ke aao,Turn off the light and come,G17,train,1,5,0
-P38,پہلے دروازہ بند کر دو,pehle darwaza band kar do,First close the door,G18,train,1,5,0
-P39,فون میز پر رکھ دو,phone mez par rakh do,Put the phone on the table,G19,train,1,5,0
-P40,باہر جا کر دروازہ بند کرو,bahar ja kar darwaza band karo,Go outside and close the door,G20,train,1,6,0
-,,light chalao,,G2,,0,2,0
-,,pankha jalao,,G2,,0,2,0
-,,pani rakho,,G3,,0,2,0
-,,phone rakho,,G3,,0,2,0
-,,yahan jao,,G4,,0,2,0
-,,wahan aao,,G4,,0,2,0
-,,wahan ruko,,G4,,0,2,0
-,,andar jao,,G4,,0,2,0
-,,andar baitho,,G4,,0,2,0
-,,andar ruko,,G4,,0,2,0
-,,bahar aao,,G4,,0,2,0
-,,bahar baitho,,G4,,0,2,0
-,,bahar ruko,,G4,,0,2,0
-,,dayen dekho,,G5,,0,2,0
-,,bayen dekho,,G5,,0,2,0
-,,ooper aao,,G6,,0,2,0
-,,ooper jao,,G6,,0,2,0
-,,neeche aao,,G6,,0,2,0
-,,neeche jao,,G6,,0,2,0
-,,aahista aao,,G7,,0,2,0
-,,aahista jao,,G7,,0,2,0
-,,jaldi bolo,,G7,,0,2,0
-,,jaldi jao,,G7,,0,2,0
-,,dobara aao,,G7,,0,2,0
-,,dobara jao,,G7,,0,2,0
-,,zara suno,,G8,,0,2,0
-,,zara dekho,,G8,,0,2,0
+id,urdu,roman,english,template,split,recorded,word_count,in_30_phrase_script,minimal_pair_group,target_contrast,phonetics_status
+P01,دروازہ کھولو,darwaza kholo,Open the door,G1,train,1,2,1,,aspiration:kholo(kh);dental:darwaza(d);rounding:darwaza(w),draft
+P02,دروازہ بند کرو,darwaza band karo,Close the door,G1,train,1,3,1,,dental:darwaza(d);bilabial:band(b);unaspirated:karo(k),draft
+P03,کھڑکی کھولو,khirki kholo,Open the window,G1,train,1,2,1,,aspiration:khirki(kh)+kholo(kh);retroflex:khirki(R),draft
+P04,کھڑکی بند کرو,khirki band karo,Close the window,G1,withheld,1,3,1,,aspiration:khirki(kh);retroflex:khirki(R);bilabial:band(b);unaspirated:karo(k),draft
+P05,لائٹ جلاؤ,light jalao,Turn on the light,G2,train,1,2,1,MP01_voicing_near,retroflex:light(T);voicing:jalao(j),draft
+P06,لائٹ بند کرو,light band karo,Turn off the light,G2,train,1,3,1,,retroflex:light(T);bilabial:band(b);unaspirated:karo(k),draft
+P07,پنکھا چلاؤ,pankha chalao,Turn on the fan,G2,train,1,2,1,MP01_voicing_near,aspiration:pankha(kh);voicing:chalao(ch);bilabial:pankha(p),draft
+P08,پنکھا بند کرو,pankha band karo,Turn off the fan,G2,train,1,3,1,,aspiration:pankha(kh);bilabial:pankha(p)+band(b);unaspirated:karo(k),draft
+P09,پانی لاؤ,pani lao,Bring water,G3,train,1,2,1,MP04_bilabial_labiodental_near,bilabial:pani(p),draft
+P10,کتاب لاؤ,kitab lao,Bring the book,G3,train,1,2,1,,dental:kitab(t);bilabial:kitab(b);unaspirated:kitab(k),draft
+P11,کتاب رکھو,kitab rakho,Put down the book,G3,train,1,2,1,,dental:kitab(t);aspiration:rakho(kh),draft
+P12,فون لاؤ,phone lao,Bring the phone,G3,train,1,2,1,MP04_bilabial_labiodental_near,labiodental:phone(f),draft
+P13,یہاں آؤ,yahan aao,Come here,G4,train,1,2,1,,nasalization:yahan(aa~),draft
+P14,وہاں جاؤ,wahan jao,Go there,G4,train,1,2,1,,nasalization:wahan(aa~);rounding:wahan(w),draft
+P15,اندر آؤ,andar aao,Come inside,G4,train,1,2,1,,dental:andar(d),draft
+P16,باہر جاؤ,bahar jao,Go outside,G4,train,1,2,1,,bilabial:bahar(b),draft
+P17,یہاں بیٹھو,yahan baitho,Sit here,G4,train,1,2,1,MP03_palatal_labial,nasalization:yahan(aa~);aspiration+retroflex:baitho(Th);bilabial:baitho(b),draft
+P18,وہاں بیٹھو,wahan baitho,Sit there,G4,withheld,1,2,1,MP03_palatal_labial,nasalization:wahan(aa~);rounding:wahan(w);aspiration+retroflex:baitho(Th);bilabial:baitho(b),draft
+P19,دائیں مڑو,dayen muro,Turn right,G5,train,1,2,1,MP02_dental_bilabial,dental:dayen(d);nasalization:dayen(e~);retroflex:muro(R);bilabial:muro(m),draft
+P20,بائیں مڑو,bayen muro,Turn left,G5,train,1,2,1,MP02_dental_bilabial,bilabial:bayen(b)+muro(m);nasalization:bayen(e~);retroflex:muro(R),draft
+P21,اوپر دیکھو,ooper dekho,Look up,G6,train,1,2,1,,bilabial:ooper(p);dental:dekho(d);aspiration:dekho(kh),draft
+P22,نیچے دیکھو,neeche dekho,Look down,G6,train,1,2,1,,dental:dekho(d);aspiration:dekho(kh),draft
+P23,آہستہ بولو,aahista bolo,Speak slowly,G7,train,1,2,1,,dental:aahista(t);bilabial:bolo(b),draft
+P24,جلدی آؤ,jaldi aao,Come quickly,G7,train,1,2,1,,dental:jaldi(d);voicing:jaldi(j),draft
+P25,دوبارہ بولو,dobara bolo,Speak again,G7,train,1,2,1,,dental:dobara(d);bilabial:dobara(b)+bolo(b),draft
+P26,ذرا رکو,zara ruko,Wait a moment,G8,train,1,2,1,,unaspirated:ruko(k),draft
+P27,یہاں رکو,yahan ruko,Stop here,G4,train,1,2,1,,nasalization:yahan(aa~);unaspirated:ruko(k),draft
+P28,مدد کرو,madad karo,Help,G10,train,1,2,1,,bilabial:madad(m);dental:madad(d);unaspirated:karo(k),draft
+P29,مجھے سنو,mujhe suno,Listen to me,G9,train,1,2,1,,aspiration:mujhe(jh);bilabial:mujhe(m),draft
+P30,مجھے دیکھو,mujhe dekho,Look at me,G9,withheld,1,2,1,,aspiration:mujhe(jh)+dekho(kh);dental:dekho(d);bilabial:mujhe(m),draft
+P31,براہ کرم دروازہ کھول دو,barah karam darwaza khol do,Please open the door,G11,train,1,5,0,,aspiration:khol(kh);dental:darwaza(d)+do(d);bilabial:barah(b)+karam(m),draft
+P32,براہ کرم کھڑکی بند کرو,barah karam khirki band karo,Please close the window,G12,train,1,5,0,,aspiration:khirki(kh);retroflex:khirki(R);bilabial:barah(b)+band(b),draft
+P33,ذرا یہاں بیٹھ کر انتظار کرو,zara yahan baith kar intezar karo,Please sit here and wait,G13,train,1,6,0,,aspiration+retroflex:baith(Th);nasalization:yahan(aa~);dental:intezar(t),draft
+P34,مجھے وہ کتاب ابھی دو,mujhe woh kitab abhi do,Give me that book now,G14,train,1,5,0,,aspiration:mujhe(jh)+abhi(bh);dental:kitab(t)+do(d);bilabial:mujhe(m),draft
+P35,پانی کی بوتل یہاں رکھو,pani ki botal yahan rakho,Put the water bottle here,G15,train,1,5,0,,aspiration:rakho(kh);dental:botal(t);nasalization:yahan(aa~);bilabial:pani(p)+botal(b),draft
+P36,براہ کرم آہستہ آہستہ بولو,barah karam aahista aahista bolo,Please speak slowly,G16,train,1,5,0,,dental:aahista(t);bilabial:barah(b)+bolo(b),draft
+P37,لائٹ بند کر کے آؤ,light band kar ke aao,Turn off the light and come,G17,train,1,5,0,,retroflex:light(T);bilabial:band(b),draft
+P38,پہلے دروازہ بند کر دو,pehle darwaza band kar do,First close the door,G18,train,1,5,0,,dental:darwaza(d)+do(d);bilabial:pehle(p)+band(b),draft
+P39,فون میز پر رکھ دو,phone mez par rakh do,Put the phone on the table,G19,train,1,5,0,,labiodental:phone(f);aspiration:rakh(kh);dental:do(d),draft
+P40,باہر جا کر دروازہ بند کرو,bahar ja kar darwaza band karo,Go outside and close the door,G20,train,1,6,0,,dental:darwaza(d);bilabial:bahar(b)+band(b),draft
+,,light chalao,,G2,,0,2,0,MP01_voicing,,draft
+,,pankha jalao,,G2,,0,2,0,MP01_voicing,,draft
+,,pani rakho,,G3,,0,2,0,,,
+,,phone rakho,,G3,,0,2,0,,,
+,,yahan jao,,G4,,0,2,0,,,
+,,wahan aao,,G4,,0,2,0,,,
+,,wahan ruko,,G4,,0,2,0,,,
+,,andar jao,,G4,,0,2,0,,,
+,,andar baitho,,G4,,0,2,0,,,
+,,andar ruko,,G4,,0,2,0,,,
+,,bahar aao,,G4,,0,2,0,,,
+,,bahar baitho,,G4,,0,2,0,,,
+,,bahar ruko,,G4,,0,2,0,,,
+,,dayen dekho,,G5,,0,2,0,,,
+,,bayen dekho,,G5,,0,2,0,,,
+,,ooper aao,,G6,,0,2,0,,,
+,,ooper jao,,G6,,0,2,0,,,
+,,neeche aao,,G6,,0,2,0,,,
+,,neeche jao,,G6,,0,2,0,,,
+,,aahista aao,,G7,,0,2,0,,,
+,,aahista jao,,G7,,0,2,0,,,
+,,jaldi bolo,,G7,,0,2,0,,,
+,,jaldi jao,,G7,,0,2,0,,,
+,,dobara aao,,G7,,0,2,0,,,
+,,dobara jao,,G7,,0,2,0,,,
+,,zara suno,,G8,,0,2,0,,,
+,,zara dekho,,G8,,0,2,0,,,

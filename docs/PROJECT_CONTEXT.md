@@ -64,10 +64,10 @@ Known example: the report says the vision model is trained from scratch. With on
 **Explicit exclusions:** open-vocabulary Urdu speech-to-text; natural conversation; distant, side-view, covert or uncontrolled video; surveillance use; clinically validated assistive use; covering all Urdu dialects; training large Urdu language models or visual-speech foundation models from scratch; guaranteed real-time performance in uncontrolled conditions. Ramz is a **controlled research prototype**, not a production system.
 
 ## 6. Dataset: actual state
-- **Phrase list:** a recording sheet of **30 phrases** exists. Its contents are not yet in the repo; they will become `configs/phrases.csv`.
+- **Phrase list:** `data/metadata/phrases.csv` is the single source of truth: 40 recorded phrases (P01-P40; P01-P30 are the 30-phrase recording script, `in_30_phrase_script=1`) plus 27 grammar-only phrases that nobody has recorded. `split=withheld` marks the novel-phrase test (P04, P18, P30). `minimal_pair_group` and `target_contrast` are drafts (`phonetics_status=draft`) until Mahnoor verifies them.
 - **Revised collection target (October 2026, group decision):** about 20 speakers x 30 phrases, at least one repetition each, so about 1,200+ clips, treated as a realistic minimum; more if feasible. This differs from the proposal's 4,000 to 10,000. The final target is an open question for Mahnoor; never hard-code counts.
 - Speakers are stratified by gender and facial hair (beards matter for lip visibility, and are part of the analysis).
-- Videos are being collected in plain Urdu and stored in a Google Drive folder ("Ramz-videos"). See `CLAUDE.md` section 3 for the known file facts (Pixel originals plus a few WhatsApp-compressed files; no labels in filenames).
+- Videos are being collected in plain Urdu and stored in a Google Drive folder ("Ramz-videos"). See `CLAUDE.md` section 5 for the known file facts (Pixel originals, a few WhatsApp-compressed files and a few files from another phone; no labels in filenames). Clips were recorded in random phrase order; the phrase per clip is noted on the recording sheet.
 - Videos are of human subjects, so consent and ethics (IRB) apply. Treat them as sensitive: they never leave gitignored folders and are never sent to external services.
 
 ## 7. Related work the team relies on (from the project's paper summary)

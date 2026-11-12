@@ -22,21 +22,21 @@ The same pipeline serves three uses:
 ---
 
 ## 2. Project in brief
-- Ramz: silent, front-facing video of a speaker -> predicted Urdu phrase from a closed vocabulary (a 30-phrase recording sheet exists).
+- Ramz: silent, front-facing video of a speaker -> predicted Urdu phrase from a closed vocabulary (`data/metadata/phrases.csv`: 40 recorded phrases P01-P40, of which P01-P30 are the 30-phrase recording script).
 - Audio is recorded but is NEVER a model input. It may be used for QC, trimming and label verification.
 - Evaluation must be speaker-independent (speakers in the test set never appear in training).
 - Research question: Urdu has sound contrasts that are hard to see on the lips (aspiration, retroflex vs dental, uvular vs velar, nasalization). Does this make lip reading harder, and can language context recover them? So phrase metadata carries minimal-pair groups and target contrasts; never drop them.
 - Planned models (later): (A) closed-set phrase classifier, (B) phoneme-level CTC model with grammar-constrained and LM-assisted decoding, (C) pretrained lip-reading encoder fine-tuned on our data. The data layer must serve all of them.
-- Data: videos from ~20 speakers (collection ongoing), currently all in `data/raw/`. Never hard-code counts.
+- Data: videos from ~20 speakers (collection ongoing), currently all in `data/raw/Ramz-videos/`. Never hard-code counts.
 - Owner: Mahnoor Rauf. Repo: github.com/mahnoorauf/ramz-urdu-vsr (private).
 
 ---
 
 ## 3. Hard rules (never break)
-1. `data/raw/` is READ-ONLY. Never modify, rename, move or delete raw videos. Never delete any data without asking.
-2. **Never guess labels.** Speaker, phrase and repetition come from Mahnoor's recording sheet and her approval. You may DRAFT labels from session order and verify them with audio, but nothing is final until she approves.
+1. `data/raw/` (incl. `data/raw/Ramz-videos/`) is READ-ONLY. Never modify, rename, move or delete raw videos. Never delete any data without asking.
+2. **Never guess labels.** Speaker, phrase and take come from Mahnoor's recording sheet and her approval. Clips were recorded in RANDOM phrase order, so you may DRAFT phrase labels from local Whisper transcripts, but nothing is final until she approves.
 3. **Splits are by speaker, always.** Never split clips randomly. A speaker is in exactly one partition per split/fold.
-4. **Privacy.** Videos, frames, crops, contact sheets and audio show or identify real people. They live only in gitignored folders (`data/`, `reports/`, `.cache/`). Never commit them. Never send video, frames or audio to any online service or API. Everything (including Whisper) runs locally. Anonymous IDs only (`S01`...), never names.
+4. **Privacy.** Videos, frames, crops, contact sheets and audio show or identify real people. They live only in gitignored places (`data/raw/`, `data/processed/`, `data/interim/`, `data/dataset/`, `data/manifests/`, `reports/`, `.cache/`; images, video, audio and array files are also ignored by extension). Only small human-approved text files in `data/metadata/` are committed. Never commit media. Never send video, frames or audio to any online service or API. Everything (including Whisper) runs locally. Anonymous IDs only (`S01`...), never names.
 5. **Config-driven.** Every threshold, size and path is in `configs/pipeline.yaml`. No magic numbers in code.
 6. **Idempotent and resumable.** Re-running a stage skips finished clips (output exists and config hash matches). Every stage CLI supports `--limit N`, `--clip-id`, `--force`, `--workers N`, `--dry-run`.
 7. **Failures are data.** One bad clip never crashes a batch. Log it to `data/manifests/failures.csv` and continue.
@@ -81,45 +81,60 @@ Principle: preprocessing converts every video into ONE canonical form; training-
 
 **Never crash, always report quality**
 - Every clip gets `quality_score` and `quality_reasons` (`small_face`, `low_res`, `dark`, `blurry`, `side_view`, `no_face`, `occluded`, `vfr_resampled`, `whatsapp`).
-- ONE public function `ramz.preprocess.preprocess_video(path, config) -> (views, metadata, quality)` is used by the dataset build AND the demo. Nothing else reimplements preprocessing.
+- ONE public function `preprocessing.preprocess.preprocess_video(path, config) -> (views, metadata, quality)` (file `src/preprocessing/preprocess.py`) is used by the dataset build AND the demo. Nothing else reimplements preprocessing. Today the demo backend points at `ingest.process()`; it is refactored onto `preprocess_video()` in Stage 9.
 
 ---
 
-## 5. Known data facts (from Drive metadata on 2026-11-12; verify in Stage 1)
-- All videos are in `data/raw/` (flat folder, no labels in filenames). Count them yourself.
-- Two filename patterns:
-  - `PXL_YYYYMMDD_HHMMSSmmm.TS.mp4`: Pixel phone originals, ~4-10 MB, the majority.
-  - `VID-YYYYMMDD-WAnnnn.mp4`: WhatsApp-forwarded, ~0.6-0.9 MB, probably recompressed and lower resolution. Mark `source_type=whatsapp`; keep out of val/test by default.
-- Capture dates in filenames: 2026-11-05, 2026-11-09, 2026-11-10.
-- Consecutive PXL timestamps are ~4-5 s apart, so probably one utterance per file (verify).
-- fps, resolution, rotation, VFR, audio: unknown until probed. Do not assume.
+## 5. Known data facts (local listing on 2026-11-12; Stage 1 re-verifies)
+- All videos are in `data/raw/Ramz-videos/` (flat folder, no labels in filenames). **141 files**, no duplicate sha256. Collection is ongoing, so always count them; never hard-code.
+- Three filename patterns -> `source_type`:
+  - `PXL_YYYYMMDD_HHMMSSmmm.TS.mp4` -> `pixel` (131 files): Pixel phone originals, ~4-10 MB. The 6 pilot clips probed so far: 1920x1080 stored, rotation -90 (portrait), ~29.83 fps nominal (so VFR is likely), audio present.
+  - `VID-YYYYMMDD-WAnnnn.mp4` -> `whatsapp` (4 files): WhatsApp-forwarded, ~0.6-0.9 MB, probably recompressed and lower resolution. Date only, no time of day. Keep out of val/test by default.
+  - `YYYYMMDD_HHMMSS.mp4` -> `other_phone` (6 files): another phone (likely Samsung-style naming); date and time to the second.
+  - Anything else -> `other`.
+- Capture dates in filenames: 2026-11-04 (1), 11-05 (19), 11-06 (27), 11-09 (51), 11-10 (43).
+- Consecutive PXL timestamps are ~4-6 s apart, so probably one utterance per file (verify).
+- **Recording order is random**: each speaker read the phrases in random order; the phrase per clip is noted on the recording sheet. Session order says nothing about the phrase.
+- fps, resolution, rotation, VFR, audio for the non-pilot clips: unknown until probed. Do not assume.
+- 4 of the 6 clips labelled on 2026-11-08 (`data/metadata/labels.csv`) are NOT in the current raw folder (their sha256 is absent); see Status log.
 - Human-subject videos: consent/ethics applies.
 
 ---
 
 ## 6. Repo layout
+The spec follows the existing repo, not the other way round. (+) = created in a later stage.
 ```
 ramz-urdu-vsr/
-  CLAUDE.md  README.md  .gitignore  .env (gitignored)  pyproject.toml
-  configs/
-    pipeline.yaml       # all parameters
-    phrases.csv         # from Mahnoor's recording sheet
-    lexicon.csv         # word -> phonemes, hand-written by the team
-    speakers.csv        # anonymous IDs + attributes
-    novel_phrases.yaml  # phrases held out for the novel-combination test
-  src/ramz/
-    ingest/ audio/ labels/ vision/ qc/ splits/ data/ preprocess/ utils/ cli.py
-  scripts/              # review_app.py, export_mouth_only.py, run_all.py, smoke tests
-  tests/                # incl. golden set tests
+  CLAUDE.md  README.md  .gitignore  .env (gitignored)  pyproject.toml (+)
+  configs/pipeline.yaml (+)    # all parameters (replaces ingest.CONFIG)
+  src/
+    preprocessing/             # the pipeline; importable as package `preprocessing`
+      ingest.py label_clips.py check_phrases.py play_crops.py   # existing (see audit, Status log)
+      cli.py preprocess.py infer.py dataset.py ... (+)           # stage modules added per stage
+    decoding/grammar.py        # phrase grammar (report Table 5.2)
+    demo/backend/ demo/frontend/   # FastAPI + React demo
+    models/                    # later (training)
+  scripts/ (+)                 # review_app.py, export_mouth_only.py, run_all.py, smoke tests
+  tests/                       # incl. golden set tests
   docs/  PLAYBOOK.md PROJECT_CONTEXT.md DECISIONS.md DATASHEET.md DATA_CHANGELOG.md
-  data/      (gitignored)
-    raw/                     # read-only originals
-    dataset/S01/P01/S01_P01_R01.mp4   # labelled COPIES (Stage 3)
-    interim/audio/ interim/landmarks/ interim/transcripts/
-    processed/<dataset_version>/views/<view>/<clip_id>.npy
-    manifests/               # *.parquet, labels.csv, failures.csv, splits/
-  reports/   (gitignored)    # inspection, contact sheets, QC
+  experiments/ notebooks/ results/   # empty placeholders for now
+  data/
+    raw/Ramz-videos/           # read-only originals                      (ignored)
+    metadata/                  # COMMITTED: small human-approved text only
+      phrases.csv              # single source of truth for phrases; split=withheld = novel-phrase test
+      labels.csv               # final approved labels (file, sha256, clip_id, speaker, phrase_id, take)
+      speakers.csv (+) lexicon.csv (+) label_corrections.csv (+)
+      splits/ (+)              # frozen split files, versioned
+      manifest.csv labels_auto.csv   # legacy outputs of ingest.py / label_clips.py (see audit)
+      legacy/                  # NEVER delete legacy files: when Stage 1 replaces manifest.csv and Stage 3 replaces
+                               # labels.csv / labels_auto.csv, git mv them here + a short README.md saying what they were
+    dataset/S01/P01/S01_P01_T1.mp4   # labelled COPIES (Stage 3)       (ignored)
+    interim/audio/ interim/landmarks/ interim/transcripts/          (ignored)
+    processed/<dataset_version>/views/<view>/<clip_id>.npy          (ignored)
+    manifests/                 # generated: *.parquet, labels_draft.csv, failures.csv  (ignored)
+  reports/                     # inspection, contact sheets, QC              (ignored)
 ```
+**IDs.** `clip_id` = first 12 hex of the raw file's sha256: permanent, never changes, keys every cached output (landmarks, views, audio). `label_name` = `S{nn}_P{nn}_T{n}` (T = take = repetition): readable, used for dataset copies and reports, and it changes if a label is corrected. Never key a cache by `label_name`.
 
 ---
 
@@ -127,10 +142,11 @@ ramz-urdu-vsr/
 Each stage: spec, outputs, done-when. Every stage ends with: tests pass, report written, images viewed, failures logged, DECISIONS.md updated, Status log updated, commit.
 
 ### Stage 0. Setup
-Audit the machine (OS, CPU/RAM, Python, ffmpeg/ffprobe, GPU, disk, installed packages). Create the layout, `.gitignore` (data/, reports/, .cache/, .env, *.npy, *.npz, *.mp4, *.wav), pinned dependencies, `configs/pipeline.yaml`, CLI skeleton, pytest. Fill Section 10 (Environment).
+Audit the machine (OS, CPU/RAM, Python, ffmpeg/ffprobe, GPU, disk, installed packages; the project venv is `.venv/`). Add the missing pieces of the Section 6 layout (`configs/pipeline.yaml`, `pyproject.toml` making `src/preprocessing` and `src/decoding` importable, `scripts/`, CLI skeleton `python -m preprocessing.cli <stage>`), pinned dependencies, pytest. Re-check `.gitignore` against Section 3 rule 4. Existing scripts keep working until replaced. Fill Section 10 (Environment).
 
 ### Stage 1. Inspect and ingest (no labels needed)
-- For every file: sha256, `clip_id` (first 12 hex of sha256), filename, `source_type` (pixel/whatsapp/other), capture time from filename, size, and probe fields: duration, frame count, average and nominal fps, `is_vfr`, stored and displayed width/height, rotation, sample aspect ratio, codec, pix_fmt, bitrate, interlacing, audio present, audio sample rate/channels. Mark duplicates (`duplicate_of`), never drop.
+- Input: every video in `data/raw/Ramz-videos/` (read-only).
+- For every file: sha256, `clip_id` (first 12 hex of sha256), filename, `source_type` (pixel/whatsapp/other_phone/other, Section 5), capture time from filename (WhatsApp: date only), size, and probe fields: duration, frame count, average and nominal fps, `is_vfr`, stored and displayed width/height, rotation, sample aspect ratio, codec, pix_fmt, bitrate, interlacing, audio present, audio sample rate/channels. Mark duplicates (`duplicate_of`), never drop.
 - **Look at the videos:** extract 3 frames (10/50/90%) per clip with rotation applied; contact sheets grouped by capture session; open EVERY sheet with Read. Per session describe: one person throughout?, face visible and frontal?, distance, lighting, blur, mouth visible (beard, hand, hair, mask), orientation, background, anything odd.
 - Quick per-clip measures: sharpness (variance of Laplacian), brightness, face found, face size in px, rough head turn.
 - Outputs: `data/manifests/manifest_raw.parquet`, `reports/inspection/inventory.csv`, `reports/inspection/sheets/*.png`, `reports/inspection/REPORT.md` with: totals, formats by source, per-session table, problem clips with reasons, and concrete recommendations (what to keep, re-record, ask the uploader for, and what to add to the team's recording guide).
@@ -139,27 +155,26 @@ Audit the machine (OS, CPU/RAM, Python, ffmpeg/ffprobe, GPU, disk, installed pac
 ### Stage 2. Audio and sessions (no labels needed)
 - Extract 16 kHz mono wav per clip to `data/interim/audio/`.
 - Energy-based speech/no-speech: `speech_start_s`, `speech_end_s`, `speech_present`.
-- Group clips into sessions by capture-time gaps (look at the gap distribution, then set `session_gap_s`). WhatsApp clips grouped per date.
+- Group clips into sessions by capture-time gaps (look at the gap distribution, then set `session_gap_s`). pixel and other_phone clips have times; WhatsApp clips grouped per date. Sessions are a helper for identifying speakers, not speaker IDs.
 - Compare session sizes with 30 x N (30-phrase sheet). List sessions that do not fit.
-- Outputs: `manifest_audio.parquet`, session size table, one contact sheet per session (viewed).
+- Outputs: `data/manifests/manifest_audio.parquet`, session size table, one contact sheet per session in `reports/sessions/` (viewed).
 
 ### Stage 3. Labelling (needs Mahnoor's inputs)
-Inputs from Mahnoor: `configs/phrases.csv` (phrase_id P01-P30 in sheet order, urdu_text, roman_text, words, minimal_pair_group, target_contrast, notes) and the recording order (e.g. whole sheet once in order; whole sheet twice; each phrase N times in a row).
-Naming convention: `data/dataset/S{nn}/P{nn}/S{nn}_P{nn}_R{nn}.mp4` (zero-padded, full ID in filename too).
+Inputs: `data/metadata/phrases.csv` (single source of truth; columns `id, urdu, roman, english, template, split, recorded, word_count, in_30_phrase_script, minimal_pair_group, target_contrast, phonetics_status`; the phonetics columns are drafts until Mahnoor sets `phonetics_status=verified`) and Mahnoor's recording sheet (phrase per clip). Clips were recorded in RANDOM order, so **local Whisper is the main labelling signal and Mahnoor's review is the final word.** Build on the existing `src/preprocessing/label_clips.py` (Whisper + fuzzy match + one-phrase-per-speaker Hungarian assignment + HTML review page). Its `norm_ur()` strips ھ and other marks: use it ONLY as matching tolerance, NEVER as the text normalisation for encodings (step 6), or aspiration would be erased. The assignment must allow takes > 1 and retakes (flag, do not force a distinct phrase).
+Naming convention: `data/dataset/S{nn}/P{nn}/S{nn}_P{nn}_T{n}.mp4` (= `label_name`, Section 6).
 1. **Speakers:** assign S01, S02, ... to sessions in time order; show one frame per session; Mahnoor confirms which sessions are the same person. Wait.
-2. **Draft labels** from recording order -> `data/manifests/labels_draft.csv`: original_filename, sha256, clip_id, session, speaker_id, phrase_id, repetition, new_name, source_type, confidence, notes. Copy nothing yet.
-3. **Verify with audio, locally:** transcribe each clip with local Whisper (faster-whisper or openai-whisper, language="ur"; nothing online). Fuzzy-match against expected phrase (Urdu and Roman). Detect skips, retakes, extras, order shifts. Mark mismatches `confidence=low` with transcript in notes; propose corrections where evidence is clear. Save transcripts to `data/interim/transcripts/`.
-4. **Report:** per speaker a phrases x repetitions count table; every low-confidence/mismatched clip; retakes; missing phrases. Wait for approval and corrections.
-5. **After approval:** COPY (not move) into `data/dataset/`, write final `data/manifests/labels.csv`, verify sha256 of every copy, no duplicate new_name, counts match.
-6. Create `configs/speakers.csv` (speaker_id, gender, facial_hair, glasses, notes) with attributes empty for Mahnoor.
-7. **Text and encodings:** Urdu normalisation (NFC; strip bidi/zero-width marks; Arabic Yeh U+064A -> Farsi Yeh U+06CC, Arabic Kaf U+0643 -> Keheh U+06A9, Arabic Heh U+0647 -> Heh Goal U+06C1 where appropriate; verify Unicode names; diacritics handled per config); print what changed. Build `class_id`, `word_ids`, `char_ids`, `phoneme_ids` (from hand-written `configs/lexicon.csv`) and vocab files with blank/pad, saved with a content hash.
-8. **CTC feasibility check:** for every phrase, minimum CTC input length (label length + blanks between repeated symbols) vs frames after the model's downsample factor (config). Fail loudly if infeasible. (A prior Urdu LipNet paper's CTC loss would not compute; this prevents that.)
+2. **Whisper labels, locally:** transcribe each clip with faster-whisper **large-v3** (approved by Mahnoor for local download), language="ur"; nothing online. Save transcripts to `data/interim/transcripts/`. Fuzzy-match against every recorded phrase (Urdu and Roman); within a speaker, prefer distinct phrases (the assignment constraint) but flag where it overrides the best match. Detect retakes, extras, silent or unclear clips. Write `data/manifests/labels_draft.csv`: original_filename, sha256, clip_id, session, speaker_id, phrase_id, take, label_name, source_type, whisper_text, score, margin, confidence, notes. Copy nothing yet.
+3. **Report + review:** per speaker a phrases x takes count table; every low-confidence clip; clips where the assignment overrode Whisper; missing and duplicated phrases per speaker. Mahnoor checks it against the recording sheet (review page / Stage 10 review app). Wait for approval and corrections.
+4. **After approval:** COPY (not move) into `data/dataset/`, write final `data/metadata/labels.csv` (committed; columns file, sha256, clip_id, speaker, phrase_id, take, label_source), verify sha256 of every copy, no duplicate label_name, counts match.
+5. Create `data/metadata/speakers.csv` (speaker_id, gender, facial_hair, glasses, notes) with attributes empty for Mahnoor.
+6. **Text and encodings:** Urdu normalisation (NFC; strip bidi/zero-width marks; Arabic Yeh U+064A -> Farsi Yeh U+06CC, Arabic Kaf U+0643 -> Keheh U+06A9, Arabic Heh U+0647 -> Heh Goal U+06C1 where appropriate; verify Unicode names; diacritics handled per config); print what changed. Build `class_id`, `word_ids`, `char_ids`, `phoneme_ids` (from hand-written `data/metadata/lexicon.csv`) and vocab files with blank/pad, saved with a content hash.
+7. **CTC feasibility check:** for every phrase, minimum CTC input length (label length + blanks between repeated symbols) vs frames after the model's downsample factor (config). Fail loudly if infeasible. (A prior Urdu LipNet paper's CTC loss would not compute; this prevents that.)
 
 ### Stage 4. Landmarks (cached, expensive)
 - Follow Section 4 (decoding + two-pass face finding).
 - Cache per clip `data/interim/landmarks/<clip_id>.npz`: `landmarks [T,478,3]`, `detected [T]`, `detector [T]`, `head_pose [T,4,4]`, `blendshapes [T,52]` (if available), metadata (fps, size, versions, model-file sha256, config hash, git commit).
 - Landmark index hints (VERIFY against the installed mesh map): mouth corners outer 61/291, inner 78/308; inner lip centre 13/14; outer lip centre 0/17; eye outer corners 33/263; nose tip 1.
-- Output: contact sheet with landmarks drawn (12 clips x 4 frames, include beards, glasses, WhatsApp clips), viewed; detection-rate distribution; runtime per clip.
+- Output: contact sheet with landmarks drawn (12 clips x 4 frames, include beards, glasses, WhatsApp and other_phone clips) in `reports/landmarks/`, viewed; detection-rate distribution; runtime per clip.
 
 ### Stage 5. Align, crop, views, trim (recomputed from cached landmarks)
 - Follow Section 4 (geometry, resolution). Fill gaps <= `max_gap_frames`; longer gaps flagged.
@@ -167,39 +182,41 @@ Naming convention: `data/dataset/S{nn}/P{nn}/S{nn}_P{nn}_R{nn}.mp4` (zero-padded
 - Views (each a config entry; adding a view = config change + re-run of this stage only):
   - `mouth`: 112x112 RGB uint8 (training random-crops 96/88).
   - `face`: 224x224 RGB uint8.
-  - `mouth_pretrained`: crop that EXACTLY matches the preprocessing of the public pretrained lip-reading model we choose (likely auto-AVSR / LRS3-style: 25 fps, mean-face landmark alignment, 96x96 mouth crop, grayscale at load). Read that repo's preprocessing code and replicate it; document the source in DECISIONS.md. Without an exact match, pretrained weights perform badly.
+  - `mouth_pretrained`: crop that EXACTLY matches the preprocessing of the public pretrained lip-reading model we choose (likely auto-AVSR / LRS3-style: 25 fps, mean-face landmark alignment, 96x96 mouth crop, grayscale at load). Read that repo's preprocessing code and replicate it; document the source in DECISIONS.md. Without an exact match, pretrained weights perform badly. **Before starting Stage 5, check the licences of the auto-AVSR code AND of its pretrained weights (and of the LRS3-trained checkpoints, whose data licence may restrict use), record them in DECISIONS.md, and tell Mahnoor if anything restricts an FYP / demo use.**
   - `landmarks`: normalised lip-contour coordinates, inner/outer aperture, mouth width, mouth blendshapes, `[T,F] float32`.
 - Occlusion flag per frame (low landmark confidence near the mouth or abrupt lip-shape change).
 - Non-destructive trim: `start_frame`, `end_frame`, `trim_source` (both/visual/audio/full_fallback) from lip aperture + audio speech segment, padded by `trim_pad_s`. Views always store the full clip.
 - Report median frame-to-frame crop-centre jitter before/after smoothing for both smoothers; pick by measurement.
-- Output: `data/processed/<dataset_version>/views/...`, `manifest_views.parquet`, contact sheet (12 clips x 8 mouth frames) viewed; wait for Mahnoor's OK before the full run.
+- Output: `data/processed/<dataset_version>/views/<view>/<clip_id>.npy`, `data/manifests/manifest_views.parquet`, contact sheet (12 clips x 8 mouth frames) in `reports/views/`, viewed; wait for Mahnoor's OK before the full run.
 
 ### Stage 6. Quality control (flag, never delete)
 - Metrics: detection rate, longest gap, head pose, `effective_mouth_px`, sharpness, brightness, exposure clipping, occluded fraction, aperture range (mouth never moves?), duration, speech duration, audio clipping, audio-visual lag.
 - FIRST show distributions and percentile-based threshold proposals; apply only after Mahnoor approves.
-- Outputs: `qc.parquet` (status pass/warn/fail + reasons + quality_score), `reports/qc_report.html`, galleries of 24 worst clips per metric (viewed).
+- Outputs: `data/manifests/qc.parquet` (status pass/warn/fail + reasons + quality_score), `reports/qc/qc_report.html`, galleries of 24 worst clips per metric in `reports/qc/` (viewed).
 
 ### Stage 7. Splits (speaker-disjoint)
-- (a) main train/val/test by speaker, stratified by gender and facial hair, seeded, frozen after approval; (b) speaker-grouped K-fold + leave-one-speaker-out option; (c) novel-phrase split from `configs/novel_phrases.yaml` (all words must appear in training phrases; only meaningful for word/char/phoneme models); (d) `debug` split (2 speakers x 5 phrases); (e) source policy: WhatsApp out of val/test, QC-fail out of training (both configurable).
+- (a) main train/val/test by speaker, stratified by gender and facial hair, seeded, frozen after approval; (b) speaker-grouped K-fold + leave-one-speaker-out option; (c) novel-phrase split from the `split=withheld` rows of `data/metadata/phrases.csv` (currently P04, P18, P30; there is no `novel_phrases.yaml`): withheld phrases never appear in training, all their words must appear in training phrases; only meaningful for word/char/phoneme models; (d) `debug` split (2 speakers x 5 phrases); (e) source policy: WhatsApp out of val/test, QC-fail out of training (both configurable; other_phone treated like pixel unless Stage 1 shows otherwise).
+- Generated split files go to `data/manifests/splits/`; once Mahnoor approves, the frozen version is copied to `data/metadata/splits/<name>_v<n>.csv` (committed, never regenerated silently).
 - pytest leakage tests: no speaker in two partitions, no sha256 duplicate across partitions, `min_train_reps` per phrase. Print balance tables. Do not freeze without approval.
 
 ### Stage 8. Dataset and DataLoader (ML-ready)
-- `ramz.data.RamzDataset(split, fold, view, label_mode, transform, trim=True)`, `label_mode in {class, ctc_char, ctc_word, ctc_phoneme}`; returns `video [T,C,H,W]`, `length`, `label`, `label_text`, `clip_id`, `speaker_id`, `phrase_id`, `source_type`. `collate_pad`; optional fixed-length temporal resampling.
+- `preprocessing.dataset.RamzDataset(split, fold, view, label_mode, transform, trim=True)`, `label_mode in {class, ctc_char, ctc_word, ctc_phoneme}`; returns `video [T,C,H,W]`, `length`, `label`, `label_text`, `clip_id`, `speaker_id`, `phrase_id`, `source_type`. `collate_pad`; optional fixed-length temporal resampling.
 - Memory-mapped `.npy`, `num_workers>0`, deterministic. Normalisation stats from TRAIN partition only, saved with a hash.
 - Train-only augmentation (each configurable): random crop, horizontal flip, time masking, speed +/-10%, brightness/contrast; **degradation augmentation**: downscale-then-upscale (low resolution), H.264/JPEG artifacts (WhatsApp-like), blur, noise, gamma, frame drop/duplicate, small rotation/scale/shift. Eval: centre crop only.
 - `scripts/viz_batch.py` (images viewed). `scripts/overfit_smoke_test.py`: tiny 3D-CNN overfits 16 clips (proves data+labels+loader are correct; not a results model).
 - Robustness test sets: build degraded copies of the TEST partition at fixed levels (480p, 360p, 240p, heavy compression, dark), cached with a hash. WhatsApp clips are a natural real-world degraded test set.
 
 ### Stage 9. Any-video preprocessing path (for the demo)
-- `ramz.infer.prepare(path, config) -> list[Segment]`: runs `preprocess_video()`, then **utterance segmentation** from lip activity (plus audio VAD if present) with min/max length and padding in config, so a long or messy video yields one segment per spoken phrase.
+- **Demo refactor:** `src/demo/backend/predictors.py` (`ModelPredictor`, `rejection_from_reasons`) and the duration/extension limits in `server.py` are switched from `ingest.process()` / `ingest.CONFIG` to `prepare()` / `preprocess_video()` and `configs/pipeline.yaml`. Keep the API contract and `tests/test_demo_api.py` green; map the new `quality_reasons` to the existing API error codes.
+- `preprocessing.infer.prepare(path, config) -> list[Segment]`: runs `preprocess_video()`, then **utterance segmentation** from lip activity (plus audio VAD if present) with min/max length and padding in config, so a long or messy video yields one segment per spoken phrase.
 - Each segment carries its views, quality flags and an actionable message if unusable (`face too small, move closer`, `face turned away`, `mouth covered`, `too dark`).
 - Build a "messy video" test set from test speakers (concatenated phrases with pauses, rotated, low-res, VFR, compressed, dark, silence before/after); test that segmentation finds the right number of utterances and bad inputs give messages, not crashes.
 - The model-dependent part (prediction, calibrated confidence, "not recognised" rejection) is built after training; see Section 9.
 
 ### Stage 10. Hardening and tools
 - **Golden set:** ~20 hand-verified clips with stored reference outputs; pytest fails on unintended changes.
-- **Review tool:** local Streamlit app `scripts/review_app.py` (mouth crop, label, QC flags, transcript; buttons to correct label or mark bad). Edits go to `data/manifests/label_corrections.csv`, applied on rebuild.
-- **Dataset versioning:** `dataset_version` + hash of (raw sha256 list, labels.csv, phrases.csv, config); `docs/DATA_CHANGELOG.md`.
+- **Review tool:** local Streamlit app `scripts/review_app.py` (mouth crop, label, QC flags, transcript; buttons to correct label or mark bad). Edits go to `data/metadata/label_corrections.csv` (committed), applied on rebuild.
+- **Dataset versioning:** `dataset_version` + hash of (raw sha256 list, `data/metadata/labels.csv`, `data/metadata/phrases.csv`, config); `docs/DATA_CHANGELOG.md`.
 - **Privacy-safe export:** `scripts/export_mouth_only.py` (mouth views + landmarks view + labels; no full faces, no audio).
 - `README.md`, `scripts/run_all.py` (idempotent), pinned dependencies, `pytest -q` green, `docs/DECISIONS.md`, `docs/DATASHEET.md` (collection, consent, composition, preprocessing, QC outcomes, limitations). Tag `v0.1.0-data-pipeline`.
 
@@ -220,13 +237,16 @@ Naming convention: `data/dataset/S{nn}/P{nn}/S{nn}_P{nn}_R{nn}.mp4` (zero-padded
 | quality.min_mouth_px | 40 | set from data |
 | quality.max_yaw_deg | 30 | set from data |
 | trim_pad_s | 0.25 | |
-| session_gap_s | 120 | set from gap distribution |
+| session_gap_s | 120 | same as existing ingest.py; set from gap distribution |
+| whisper.model | large-v3 | faster-whisper, local only, language="ur" |
 | splits.min_train_reps | 3 | |
 | ctc.downsample_factor | 1 | set to real model stride later |
 
 ---
 
 ## 9. Later (after training; do not build now)
+**LLM lip-reading baseline (supervisor's request): ON HOLD** until Mahnoor confirms that every speaker consented to their video being sent to an external service. Until then, no video, frame or audio goes to GPT, Llama APIs or any other online service. A locally run open model would not need that consent check, but still ask first.
+
 Prediction on segments, top-k with calibrated confidence (temperature scaling on validation speakers), "not recognised" rejection threshold chosen for a target false-accept rate, demo UI. Models: phrase classifier, phoneme CTC with visual-only / grammar-constrained / LM-assisted decoding, pretrained encoder fine-tuning. Evaluation: speaker-disjoint K-fold mean +/- std; phrase accuracy, WER/CER/PER; per-contrast, per-speaker, beard vs no beard, phone vs WhatsApp; phoneme confusion matrix; robustness curves; McNemar tests between systems.
 
 ---
@@ -248,12 +268,15 @@ Prediction on segments, top-k with calibrated confidence (temperature scaling on
 - End of every stage: short summary of what was built, what you saw in the data, what surprised you, what you need from her.
 
 ## 12. Open questions (ask Mahnoor; never guess)
-1. The 30 phrases (Urdu, Roman, minimal-pair groups, target contrasts).
-2. Recording order and repetitions per phrase.
+1. Verify the DRAFT `minimal_pair_group` / `target_contrast` columns in `data/metadata/phrases.csv` (keep `phonetics_status=draft` until Mahnoor verifies). Confirmed so far: "light" has retroflex T; mujhe's jh is tagged aspiration (breathy-voiced aspirate). The recorded set has no uvular/velar contrast at all (no ق word) and no true minimal pair for aspiration, retroflex/dental or nasalization. **Decision (2026-11-12):** continue with the current phrases and videos; new minimal-pair phrases (aspiration, retroflex vs dental, uvular vs velar, nasalization, plus `light chalao` / `pankha jalao`) will be added for the NEXT recordings. **The pipeline must accept new rows in `phrases.csv` without code changes** (never hard-code phrase IDs, counts or vocab; derive everything from the CSV).
+2. The recording sheet (phrase per clip) and takes per phrase.
 3. Speaker attributes (gender, facial hair, glasses).
 4. Whether WhatsApp clips may be used for evaluation (and whether originals can be obtained).
-5. Consent forms for every speaker.
+5. Consent forms for every speaker (also gates the LLM baseline, Section 9).
 6. Final dataset size / repetitions target.
+7. Where the 4 missing pilot clips went (labelled 2026-11-08, not in `data/raw/Ramz-videos/`). Mahnoor is looking; NOT blocking.
 
 ## 13. Status log (newest at bottom; short entries)
-- 2026-11-12: Handoff written. All videos in data/raw/. Nothing implemented. Next: Stage 0.
+- 2026-11-08 (before this spec): first pipeline built and merged (PRs #2, #3): `src/preprocessing/ingest.py` (standardise to 25 fps re-encoded mp4, MediaPipe Tasks landmarks, eye-aligned 96x96 gray mouth crop, quality gate, `data/metadata/manifest.csv`), `label_clips.py` (faster-whisper small + Hungarian assignment + HTML review page), `check_phrases.py`, `play_crops.py`, `tests/test_ingest.py`. `phrases.csv` (40 recorded + 27 grammar-only) and `src/decoding/grammar.py` (report Table 5.2) committed. 6 pilot clips (S01/S02 x P28-P30) labelled by Whisper (all score 1.0), confirmed and processed: all status OK, warning SHORT_LEAD_IN.
+- 2026-11-12 (earlier): demo merged (PR #4): `src/demo/` FastAPI backend (mock predictor, real one not connected) + React/Vite frontend, `tests/test_demo_api.py`.
+- 2026-11-12: Spec adapted to the existing repo (layout, paths, IDs, random recording order, Whisper large-v3 as main labelling signal, novel split = `split=withheld`). Docs moved into `docs/`. `.gitignore` hardened (reports/, data/interim|dataset|manifests/, images, parquet). Draft phonetics columns added to `phrases.csv`. Found: 141 raw files (131 pixel, 4 whatsapp, 6 other_phone); 4 of the 6 pilot clips are not in the raw folder; `data/processed/` is empty locally; venv has mediapipe/opencv/numpy/scipy only (no pytest, pandas, faster-whisper, torch, fastapi). Audit approved: replace ingest.py (Stages 1/2/4-6, keep it working until Stage 9), keep+improve label_clips.py (Stage 3), keep check_phrases.py, grammar.py, demo, tests; improve play_crops.py (Stage 5). Legacy CSVs go to `data/metadata/legacy/` (never deleted). 4 missing pilot clips: Mahnoor is looking, not blocking. Next: Stage 0.
