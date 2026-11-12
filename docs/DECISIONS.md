@@ -58,3 +58,33 @@ Every non-obvious choice in the Ramz pipeline. Format: Decision / Why / Alternat
 - **Why:** they document the 2026-11-08 pilot run.
 - **Effect on results:** none.
 - **Say it:** "We keep the records of the first pilot run so the history of the dataset is traceable."
+
+## D009. Stage 1 inventory lives in `data/interim/`, one row per raw file
+- **Decision:** `data/interim/inventory.parquet` plus a CSV copy (Mahnoor's paths), one row per raw file, including failed and duplicate files. Per-clip inspection records and thumbnails are cached in `data/interim/inspection/` and reused while the config hash of the `ingest` and `face_model` sections is unchanged. Duplicate files share their content-based clip_id and are inspected once.
+- **Why:** the row count must always equal the file count so nothing silently disappears; caching makes re-runs take seconds.
+- **Effect on results:** none on accuracy; full traceability.
+- **Say it:** "Every video gets one row in a table, even broken ones, so we can always account for every file."
+
+## D010. Capture sessions are not speakers
+- **Decision:** sessions (groups by capture-time gap) are only a helper; speaker IDs are confirmed visually by Mahnoor in Stage 3.
+- **Why:** Stage 1 found two different people only 34 s apart and one person with a 250 s pause; no time threshold separates speakers. Two sessions contain 2 and 3 people.
+- **Effect on results:** prevents the worst possible error for a speaker-independent evaluation: the same person in train and test, or two people sharing one ID.
+- **Say it:** "We did not trust recording times to tell people apart; a person checked every speaker."
+
+## D011. Raw Laplacian sharpness is not a blur threshold
+- **Decision:** Stage 1 only flags the bottom 10% for a look; Stage 6 will use a lip-contour gradient measure or a per-speaker relative score.
+- **Why:** full-resolution checks showed that variance of the Laplacian mostly measures skin texture: in-focus, beardless young faces scored 15-30 while stubbled faces scored ~700. A fixed threshold would throw out children and clean-shaven speakers, not blurry clips.
+- **Effect on results:** avoids a biased QC filter that would skew the speaker mix (and the beard analysis).
+- **Say it:** "Our blur score turned out to react to beards, so we do not use it to reject videos without checking them by eye."
+
+## D012. VFR is detected from packet timestamps and handled by resampling
+- **Decision:** `is_vfr` = more than 1% of frame intervals differ from the median by more than 25%, or average vs nominal fps differ by more than 1%. It is informational; Stage 4 resamples every clip to 25 fps by timestamp.
+- **Why:** phones drop frames occasionally (Pixel: 1-4% irregular intervals) and WhatsApp/other phones vary more (one WhatsApp clip: 60 fps nominal, 33 fps average). Assuming a constant rate would put lip movements at the wrong time.
+- **Effect on results:** correct timing for every clip.
+- **Say it:** "Phone videos do not record at a perfectly steady rate, so we use the real time stamp of every frame."
+
+## D013. Long recordings are segmented by time ranges, never cut
+- **Decision:** the 2 long other_phone recordings (79.6 s, 48.7 s) get a segment table (start/end times with padding) after Stage 2 (Stage 2b); no cut video files are written.
+- **Why:** cutting re-encodes (quality loss) and freezes a segmentation that may need adjusting; a table can be corrected and re-run.
+- **Effect on results:** these recordings become usable without quality loss.
+- **Say it:** "For the long videos we store where each phrase starts and ends instead of cutting the file, so the original stays untouched."

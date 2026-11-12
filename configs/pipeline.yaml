@@ -16,15 +16,43 @@ paths:
   dataset_dir: data/dataset              # labelled copies S01/P01/S01_P01_T1.mp4 (ignored)
   reports_dir: reports                   # contact sheets, reports (ignored)
   failures_csv: data/manifests/failures.csv
+  inventory_parquet: data/interim/inventory.parquet   # Stage 1 per-clip table
+  inventory_csv: data/interim/inventory.csv           # same table as CSV
+  inspection_cache: data/interim/inspection           # Stage 1 per-clip records + thumbnails (faces!)
+  inspection_reports: reports/inspection              # REPORT.md, sheets/ (faces!)
+  face_model: .cache/models/face_landmarker.task      # MediaPipe model file (downloaded once)
 
 ingest:                                  # Stage 1
   video_extensions: [".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".3gp"]
   clip_id_hex_chars: 12                  # clip_id = first N hex chars of the file's sha256
-  source_patterns:                       # first match wins; anything else -> "other"
+  source_patterns:                       # first match wins; anything else -> "other" (and logged)
     pixel: '^PXL_(?P<date>\d{8})_(?P<time>\d{6})(?P<ms>\d{3})?'
     whatsapp: '^VID-(?P<date>\d{8})-WA\d+'
     other_phone: '^(?P<date>\d{8})_(?P<time>\d{6})(?:\.|_|$)'
-  inspection_frames: [0.10, 0.50, 0.90]  # relative positions of the frames shown per clip
+  inspection_frames: [0.10, 0.30, 0.50, 0.70, 0.90]   # relative positions of the frames looked at per clip
+  thumb_height_px: 360                   # cached inspection thumbnails (sheets only, never training data)
+  max_faces_checked: 3                   # MediaPipe looks for up to this many faces per frame
+  face_detection_confidence: 0.5
+  mouth_crop_width_px: 128               # mouth patch is resized to this width before measuring sharpness
+  vfr:                                   # frame-timing checks from packet timestamps
+    irregular_interval_rel: 0.25         # an interval is irregular if it differs from the median by > 25%
+    max_irregular_fraction: 0.01         # placeholder: is_vfr if more than 1% of intervals are irregular
+    max_fps_rel_diff: 0.01               # placeholder: or if average and nominal fps differ by > 1%
+
+face_model:                              # Stages 1, 4
+  url: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+
+inspection_flags:                        # Stage 1 report only (placeholders; Stage 6 sets the real QC thresholds)
+  dark_below: 60                         # median face brightness (0-255)
+  bright_above: 210
+  overexposed_fraction: 0.05             # share of face pixels >= 250
+  low_sharpness_percentile: 10           # flag the blurriest 10% of clips for a look
+  sheet:
+    clips_per_page: 12
+    columns: 2
+    tile_w: 180
+    tile_h: 320
+    label_h: 40
 
 decode:                                  # Stages 1, 4, 9
   target_fps: 25                         # matches public pretrained lip-reading models

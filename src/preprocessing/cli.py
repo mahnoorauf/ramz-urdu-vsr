@@ -170,8 +170,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             _print_env(rep)
         return 0
 
+    if args.stage == "ingest":
+        from .inventory import run as run_ingest
+        return run_ingest(cfg, args)
+
     num, text = STAGES[args.stage]
-    what = f"{args.stage} {args.step}" if args.stage == "label" else args.stage
+    what =f"{args.stage} {args.step}" if args.stage == "label" else args.stage
     print(f"Stage {num} ({what}: {text}) is not implemented yet.", file=sys.stderr)
     return EXIT_NOT_IMPLEMENTED
 

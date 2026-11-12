@@ -93,9 +93,10 @@ Principle: preprocessing converts every video into ONE canonical form; training-
   - `YYYYMMDD_HHMMSS.mp4` -> `other_phone` (6 files): another phone (likely Samsung-style naming); date and time to the second.
   - Anything else -> `other`.
 - Capture dates in filenames: 2026-11-04 (1), 11-05 (19), 11-06 (27), 11-09 (51), 11-10 (43).
-- Consecutive PXL timestamps are ~4-6 s apart, so probably one utterance per file (verify).
+- **Stage 1 results (2026-11-12, `reports/inspection/REPORT.md`):** 139 files are single phrases (1.7-4.1 s, median 2.75 s); **2 other_phone files are long multi-phrase recordings** (`20261104_184637.mp4` 79.6 s, `20261105_095957.mp4` 48.7 s; landscape) -> Stage 2b. Pixel: HEVC 1920x1080, rotation 270 -> 1080x1920 portrait, ~29.87 fps (10 clips marginally VFR = an occasional dropped frame). other_phone: H.264 60 fps nominal (57-60 avg, VFR). WhatsApp: H.264 720x1280, ~1.9 Mbit/s (vs ~20 Mbit/s Pixel). Face found in 705/705 sample frames, always 1 face, |yaw| <= 6.7 deg, mouth 108-224 px wide, no exposure problems, audio everywhere, no duplicates.
+- **About 12-13 distinct people by appearance (unconfirmed; letters A-M in REPORT.md 7.2)**, 1-19 single clips each: **no one has the full 30-phrase set.** Sessions do NOT equal speakers: `pixel_20261109_1439` holds 2 people (19 + 12 clips), `pixel_20261110_0619` holds 3 (6 + 14 + 8, only 34 s apart), and one person spans `0613` + `0619`. Women appear only on the other phone (gender confounded with device). The 4 WhatsApp clips show the same person as the end of `0619` + `0629` (possible re-recordings of the same phrases: check before splits). Two speakers appear to be minors (guardian consent).
+- The mouth "sharpness" (variance of Laplacian) is confounded with facial hair / skin texture: smooth beardless skin scores 15-30 while in focus, stubble ~700. Do not use it raw as a blur threshold.
 - **Recording order is random**: each speaker read the phrases in random order; the phrase per clip is noted on the recording sheet. Session order says nothing about the phrase.
-- fps, resolution, rotation, VFR, audio for the non-pilot clips: unknown until probed. Do not assume.
 - 4 of the 6 clips labelled on 2026-11-08 (`data/metadata/labels.csv`) are NOT in the current raw folder (their sha256 is absent); see Status log.
 - Human-subject videos: consent/ethics applies.
 
@@ -127,10 +128,11 @@ ramz-urdu-vsr/
       labels.csv               # final approved labels (file, sha256, clip_id, speaker, phrase_id, take)
       speakers.csv (+) lexicon.csv (+) label_corrections.csv (+)
       splits/ (+)              # frozen split files, versioned
-      manifest.csv labels_auto.csv   # legacy outputs of ingest.py / label_clips.py (see audit)
+      labels_auto.csv              # legacy output of label_clips.py (moves to legacy/ in Stage 3)
       legacy/                  # NEVER delete legacy files: when Stage 1 replaces manifest.csv and Stage 3 replaces
                                # labels.csv / labels_auto.csv, git mv them here + a short README.md saying what they were
     dataset/S01/P01/S01_P01_T1.mp4   # labelled COPIES (Stage 3)       (ignored)
+    interim/inventory.parquet|.csv  interim/inspection/   # Stage 1 table + cached records/thumbnails (ignored)
     interim/audio/ interim/landmarks/ interim/transcripts/          (ignored)
     processed/<dataset_version>/views/<view>/<clip_id>.npy          (ignored)
     manifests/                 # generated: *.parquet, labels_draft.csv, failures.csv  (ignored)
@@ -151,7 +153,8 @@ Audit the machine (OS, CPU/RAM, Python, ffmpeg/ffprobe, GPU, disk, installed pac
 - For every file: sha256, `clip_id` (first 12 hex of sha256), filename, `source_type` (pixel/whatsapp/other_phone/other, Section 5), capture time from filename (WhatsApp: date only), size, and probe fields: duration, frame count, average and nominal fps, `is_vfr`, stored and displayed width/height, rotation, sample aspect ratio, codec, pix_fmt, bitrate, interlacing, audio present, audio sample rate/channels. Mark duplicates (`duplicate_of`), never drop.
 - **Look at the videos:** extract 3 frames (10/50/90%) per clip with rotation applied; contact sheets grouped by capture session; open EVERY sheet with Read. Per session describe: one person throughout?, face visible and frontal?, distance, lighting, blur, mouth visible (beard, hand, hair, mask), orientation, background, anything odd.
 - Quick per-clip measures: sharpness (variance of Laplacian), brightness, face found, face size in px, rough head turn.
-- Outputs: `data/manifests/manifest_raw.parquet`, `reports/inspection/inventory.csv`, `reports/inspection/sheets/*.png`, `reports/inspection/REPORT.md` with: totals, formats by source, per-session table, problem clips with reasons, and concrete recommendations (what to keep, re-record, ask the uploader for, and what to add to the team's recording guide).
+- Implemented: `ramz ingest` (`src/preprocessing/inventory.py`, `inspection_report.py`). Duplicates share their clip_id and are inspected once; every file keeps a row. Visual notes live in `reports/inspection/notes.md` and are merged into REPORT.md on every run.
+- Outputs (paths set by Mahnoor): `data/interim/inventory.parquet` + `data/interim/inventory.csv` (one row per raw file, 70 columns; per-clip records + thumbnails cached in `data/interim/inspection/`), `reports/inspection/sheets/*.png`, `reports/inspection/REPORT.md` with: totals, formats by source, per-session table, problem clips with reasons, and concrete recommendations (what to keep, re-record, ask the uploader for, and what to add to the team's recording guide).
 - Done when: row count == file count, every sheet viewed, report written, tests pass (filename parsing, VFR detection on tiny synthetic ffmpeg clips).
 
 ### Stage 2. Audio and sessions (no labels needed)
@@ -160,6 +163,13 @@ Audit the machine (OS, CPU/RAM, Python, ffmpeg/ffprobe, GPU, disk, installed pac
 - Group clips into sessions by capture-time gaps (look at the gap distribution, then set `session_gap_s`). pixel and other_phone clips have times; WhatsApp clips grouped per date. Sessions are a helper for identifying speakers, not speaker IDs.
 - Compare session sizes with 30 x N (30-phrase sheet). List sessions that do not fit.
 - Outputs: `data/manifests/manifest_audio.parquet`, session size table, one contact sheet per session in `reports/sessions/` (viewed).
+- Stage 1 showed that no capture-time gap separates speakers (34 s between two people, 250 s inside one person). Report the gap distribution honestly; speakers are confirmed visually in Stage 3 step 1. Also compare the 4 WhatsApp clips with person J's Pixel clips by audio (cross-correlation of speech envelopes) to detect re-recordings of the same utterance.
+
+### Stage 2b. Segment long recordings (after Stage 2, before Stage 3; NON-destructive)
+- Input: clips with `duration_s` > `quality.duration_s` max (today: the 2 long other_phone files, ~16-24 and ~10-15 plausible phrases).
+- Audio-based segmentation (energy VAD from Stage 2, plus lip activity once landmarks exist): split at pauses longer than a config minimum, drop bursts shorter than a config minimum, pad each segment by `trim.pad_s`.
+- Output: `data/manifests/segments.parquet` (parent clip_id, segment_id = `<clip_id>_s<nn>`, start_s, end_s, padded_start_s, padded_end_s, speech evidence, confidence, notes) and a contact sheet per long file (first/middle/last frame of every segment), viewed. **No cut files**: the original stays the only video; later stages read segments by time range.
+- Mahnoor reviews the segment table (count vs her sheet) before Stage 3 labels the segments. Each segment is then treated like a clip.
 
 ### Stage 3. Labelling (needs Mahnoor's inputs)
 Inputs: `data/metadata/phrases.csv` (single source of truth; columns `id, urdu, roman, english, template, split, recorded, word_count, in_30_phrase_script, minimal_pair_group, target_contrast, phonetics_status`; the phonetics columns are drafts until Mahnoor sets `phonetics_status=verified`) and Mahnoor's recording sheet (phrase per clip). Clips were recorded in RANDOM order, so **local Whisper is the main labelling signal and Mahnoor's review is the final word.** Build on the existing `src/preprocessing/label_clips.py` (Whisper + fuzzy match + one-phrase-per-speaker Hungarian assignment + HTML review page). Its `norm_ur()` strips ھ and other marks: use it ONLY as matching tolerance, NEVER as the text normalisation for encodings (step 6), or aspiration would be erased. The assignment must allow takes > 1 and retakes (flag, do not force a distinct phrase).
@@ -276,9 +286,10 @@ Prediction on segments, top-k with calibrated confidence (temperature scaling on
 2. The recording sheet (phrase per clip) and takes per phrase.
 3. Speaker attributes (gender, facial hair, glasses).
 4. Whether WhatsApp clips may be used for evaluation (and whether originals can be obtained).
-5. Consent forms for every speaker (also gates the LLM baseline, Section 9).
+5. Consent forms for every speaker (also gates the LLM baseline, Section 9). **Two speakers appear to be minors (REPORT.md 7.5): confirm parent/guardian consent or set their clips aside.**
 6. Final dataset size / repetitions target.
 7. Where the 4 missing pilot clips went (labelled 2026-11-08, not in `data/raw/Ramz-videos/`). Mahnoor is looking; NOT blocking.
+8. From Stage 1 (REPORT.md 7.6): identity confirmations (1556 = 1318? other_phone 11-04 = 11-09?), whether the WhatsApp clips are re-recordings and whether originals exist, whether more files exist (nobody has 30 phrases), and whether the long recordings can be re-recorded one phrase per clip.
 
 ## 13. Status log (newest at bottom; short entries)
 - 2026-11-08 (before this spec): first pipeline built and merged (PRs #2, #3): `src/preprocessing/ingest.py` (standardise to 25 fps re-encoded mp4, MediaPipe Tasks landmarks, eye-aligned 96x96 gray mouth crop, quality gate, `data/metadata/manifest.csv`), `label_clips.py` (faster-whisper small + Hungarian assignment + HTML review page), `check_phrases.py`, `play_crops.py`, `tests/test_ingest.py`. `phrases.csv` (40 recorded + 27 grammar-only) and `src/decoding/grammar.py` (report Table 5.2) committed. 6 pilot clips (S01/S02 x P28-P30) labelled by Whisper (all score 1.0), confirmed and processed: all status OK, warning SHORT_LEAD_IN.
@@ -287,3 +298,4 @@ Prediction on segments, top-k with calibrated confidence (temperature scaling on
 - 2026-11-12: **Stage 0 done.** ffmpeg 9.0.2 installed (winget). Installed pytest, pandas 3.0.6, pyarrow 21.0.0 (pinned: 22+ needs numpy 2), PyYAML, tqdm, fastapi/uvicorn/python-multipart/httpx. Added `pyproject.toml` (package `preprocessing` + `decoding`, script `ramz`, extras dev/demo/labels/ml/review), `requirements.lock.txt`, `configs/pipeline.yaml`, `src/preprocessing/{cli,config,runinfo,failures,runner,tools}.py`, `tests/test_stage0.py` (20 tests), `docs/DECISIONS.md` (D001-D008), README setup. `ramz env` works (141 raw videos found); every other stage is a stub that exits 2. 49/49 tests pass. Pending: re-check ffmpeg on PATH after the VS Code restart. Next: Stage 1 (wait for Mahnoor's go).
 - 2026-11-12: Added `AGENTS.md` (pointer for other coding agents: read CLAUDE.md first, same hard rules). **Where we are:** Stage 0 complete and pushed (`d34e69c`); no Stage 1 code exists yet. **Next step:** (1) after the VS Code restart, run `ffmpeg -version` and `ffprobe -version` in a fresh terminal and `python -m pytest -q` (expect 49 passed, 0 skipped); (2) wait for Mahnoor's go, then Stage 1 (inspect + ingest) per Section 7, pilot with `ramz ingest --limit 5` first. Open: phonetics verification, recording sheet, speaker attributes, 4 missing pilot clips (not blocking).
 - 2026-11-12: After the VS Code restart: ffmpeg/ffprobe 9.0.2 found on PATH; `pytest -q` 49 passed, 0 skipped. Stage 0 fully verified. **Next step:** Stage 1 (inspect + ingest) on Mahnoor's go, pilot `ramz ingest --limit 5` first.
+- 2026-11-12: **Stage 1 done.** `ramz ingest` (`inventory.py`, `inspection_report.py`; inventory at `data/interim/inventory.parquet|.csv` as Mahnoor asked). Pilot (5) approved, full run 141/141 ok in 44 s with 8 workers, 0 failures. All 21 sheets viewed; notes + recommendations in `reports/inspection/notes.md` -> REPORT.md section 7. Key findings: only 2 long recordings (not 6); ~12-13 people, nobody has 30 phrases; sessions != speakers; women only on the other phone; WhatsApp = same person as end of 0619/0629; 2 apparent minors; sharpness metric confounded with facial hair. Fix: duplicates are inspected once. Tests 87/87 (49 old + 38 new). Stage 2b (non-destructive segmentation of long recordings) planned in Section 7. **Next:** wait for Mahnoor (answers in Open questions 5 and 8), then Stage 2.

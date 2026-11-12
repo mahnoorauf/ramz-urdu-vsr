@@ -19,7 +19,7 @@ Raw videos go in `data/raw/Ramz-videos/` (read-only; git ignores all media).
 ## Pipeline
 `ramz <stage> [--limit N] [--clip-id ID] [--force] [--workers N] [--dry-run]`, all parameters in `configs/pipeline.yaml`.
 Stages: `env` (0), `ingest` (1), `audio` (2), `label speakers|draft|finalize|encode` (3), `landmarks` (4), `views` (5), `qc` (6), `splits` (7), `stats` (8), `prepare <video>` (9), `all`.
-Only `env` is implemented so far; see `CLAUDE.md` (spec and status log) and `docs/DECISIONS.md`.
+Implemented so far: `env` and `ingest` (Stage 1: inventory in `data/interim/`, report and contact sheets in `reports/inspection/`, both git-ignored). See `CLAUDE.md` (spec and status log) and `docs/DECISIONS.md`.
 
 ## Legacy workflow (pilot of 2026-11-08; replaced stage by stage)
 1. Guess labels from the audio: `python src/preprocessing/label_clips.py --raw data/raw/Ramz-videos --phrases data/metadata/phrases.csv --script-only`
