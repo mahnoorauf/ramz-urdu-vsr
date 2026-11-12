@@ -235,3 +235,6 @@ data/processed/*
 *.pth
 *.ckpt
 *.safetensors 
+# Ramz demo front end: dependencies are installed with npm; dist/ is already ignored above
+src/demo/frontend/node_modules/
+*.tsbuildinfo
