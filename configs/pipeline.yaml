@@ -1,0 +1,94 @@
+# Ramz preprocessing pipeline: ALL parameters live here (CLAUDE.md, hard rule 5).
+# Values marked "placeholder" are starting points; set them from the real data distributions and
+# record every change in docs/DECISIONS.md. Paths are relative to the repo root.
+# Each stage hashes only the sections it depends on (see preprocessing.config.config_hash), so changing
+# e.g. qc thresholds never invalidates cached landmarks.
+
+seed: 1337
+
+paths:
+  raw_dir: data/raw/Ramz-videos          # READ-ONLY originals
+  metadata_dir: data/metadata            # committed, human-approved text (phrases.csv, labels.csv, ...)
+  phrases_csv: data/metadata/phrases.csv # single source of truth for phrases
+  manifests_dir: data/manifests          # generated tables (ignored by git)
+  interim_dir: data/interim              # audio/, landmarks/, transcripts/ (ignored)
+  processed_dir: data/processed          # <dataset_version>/views/<view>/<clip_id>.npy (ignored)
+  dataset_dir: data/dataset              # labelled copies S01/P01/S01_P01_T1.mp4 (ignored)
+  reports_dir: reports                   # contact sheets, reports (ignored)
+  failures_csv: data/manifests/failures.csv
+
+ingest:                                  # Stage 1
+  video_extensions: [".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".3gp"]
+  clip_id_hex_chars: 12                  # clip_id = first N hex chars of the file's sha256
+  source_patterns:                       # first match wins; anything else -> "other"
+    pixel: '^PXL_(?P<date>\d{8})_(?P<time>\d{6})(?P<ms>\d{3})?'
+    whatsapp: '^VID-(?P<date>\d{8})-WA\d+'
+    other_phone: '^(?P<date>\d{8})_(?P<time>\d{6})(?:\.|_|$)'
+  inspection_frames: [0.10, 0.50, 0.90]  # relative positions of the frames shown per clip
+
+decode:                                  # Stages 1, 4, 9
+  target_fps: 25                         # matches public pretrained lip-reading models
+  detect_max_side_px: 640                # placeholder: detection runs on a downscaled COPY
+
+audio:                                   # Stage 2 (QC/trim/labelling only, never a model input)
+  sample_rate: 16000
+  window_s: 0.05
+  floor_percentile: 10
+  speech_db_above_floor: 12              # from ingest.py
+  min_dynamic_range_db: 15               # from ingest.py
+  bridge_gap_windows: 4                  # from ingest.py
+  min_segment_windows: 3                 # from ingest.py
+
+sessions:                                # Stage 2
+  session_gap_s: 120                     # placeholder (same as ingest.py); set from the gap distribution
+
+whisper:                                 # Stage 3, local only
+  model: large-v3
+  device: cpu
+  compute_type: int8
+  language: ur
+  beam_size: 5
+
+labels:                                  # Stage 3
+  min_score: 0.75                        # from label_clips.py: flag below this
+  min_margin: 0.10                       # from label_clips.py: flag when best and second best are this close
+  take_prefix: T                         # label_name S01_P01_T1
+
+landmarks:                               # Stage 4
+  max_gap_frames: 5
+  num_faces: 2                           # detect up to 2, then pick the largest face whose mouth moves
+  min_detection_confidence: 0.5
+  min_tracking_confidence: 0.5
+  output_blendshapes: true
+  output_head_pose: true
+
+smoothing:                               # Stage 5; choose by measured jitter
+  method: savgol                         # savgol | one_euro
+  savgol_window: 7
+  savgol_poly: 2
+
+views:                                   # Stage 5; adding a view = config change + re-run of Stage 5 only
+  mouth: {size: 112, color: rgb}
+  face: {size: 224, color: rgb}
+  mouth_pretrained: {size: 96, color: gray, match: auto_avsr}   # placeholder until the source is read
+  landmarks: {}
+
+trim:                                    # Stage 5
+  pad_s: 0.25
+
+quality:                                 # Stages 1, 5, 6, 9 (thresholds are placeholders until Stage 6 approval)
+  duration_s: [0.5, 10.0]                # keep equal to ingest.CONFIG["duration"] until Stage 9 (test checks it)
+  min_mouth_px: 40
+  max_yaw_deg: 30
+  min_lead_in_s: 0.5
+
+splits:                                  # Stage 7
+  min_train_reps: 3
+  whatsapp_in_eval: false
+  qc_fail_in_train: false
+
+ctc:                                     # Stage 3 feasibility check
+  downsample_factor: 1                   # set to the real model stride later
+
+runtime:
+  workers: 1

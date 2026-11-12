@@ -1,13 +1,30 @@
 # ramz-urdu-vsr
 Ramz (رمز) - Urdu Visual Speech Recognition FYP, FAST-NUCES Lahore (F26-121)
 
-## Preprocessing workflow (clips recorded in random order)
-Setup once: `pip install opencv-python-headless numpy mediapipe faster-whisper scipy pytest` and install ffmpeg (`winget install Gyan.FFmpeg`).
+Lip reading for a closed set of Urdu commands and short phrases: a silent, front-facing video goes in, the most likely Urdu phrase comes out. Audio is never a model input.
 
-1. Put raw clips in `data/raw/` (git ignores them). One clip = one phrase, 30 phrases per speaker, each said once.
-2. Guess labels from the audio: `python src/preprocessing/label_clips.py --raw data/raw --phrases data/metadata/phrases.csv --script-only`
-3. Open `data/processed/review/index.html`, play and correct the flagged (red) rows, press Download, save as `data/metadata/labels.csv`.
-4. Process: `python src/preprocessing/ingest.py --raw data/raw --phrases data/metadata/phrases.csv --script-only --labels data/metadata/labels.csv`
-5. Inspect: `python src/preprocessing/play_crops.py data/processed --open`, and read `data/metadata/manifest.csv`.
+## Setup (Windows, Python 3.12)
+1. ffmpeg: `winget install Gyan.FFmpeg`, then restart the terminal / VS Code.
+2. Environment:
+   ```
+   python -m venv .venv
+   .venv\Scripts\activate
+   python -m pip install -r requirements.lock.txt
+   python -m pip install -e . --no-deps
+   ```
+3. Check: `ramz env` (versions, GPU, number of raw videos) and `python -m pytest -q`.
 
-Audio is used only to label and trim-check clips; the model input has no audio. Tests: `python -m pytest -q tests`.
+Raw videos go in `data/raw/Ramz-videos/` (read-only; git ignores all media).
+
+## Pipeline
+`ramz <stage> [--limit N] [--clip-id ID] [--force] [--workers N] [--dry-run]`, all parameters in `configs/pipeline.yaml`.
+Stages: `env` (0), `ingest` (1), `audio` (2), `label speakers|draft|finalize|encode` (3), `landmarks` (4), `views` (5), `qc` (6), `splits` (7), `stats` (8), `prepare <video>` (9), `all`.
+Only `env` is implemented so far; see `CLAUDE.md` (spec and status log) and `docs/DECISIONS.md`.
+
+## Legacy workflow (pilot of 2026-11-08; replaced stage by stage)
+1. Guess labels from the audio: `python src/preprocessing/label_clips.py --raw data/raw/Ramz-videos --phrases data/metadata/phrases.csv --script-only`
+2. Open `data/processed/review/index.html`, correct the flagged rows, download, save as `data/metadata/labels.csv`.
+3. Process: `python src/preprocessing/ingest.py --raw data/raw/Ramz-videos --phrases data/metadata/phrases.csv --script-only --labels data/metadata/labels.csv`
+4. Inspect: `python src/preprocessing/play_crops.py data/processed --open`.
+
+Demo (front end and API): see `src/demo/README.md`.

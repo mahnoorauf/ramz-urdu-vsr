@@ -105,12 +105,14 @@ Principle: preprocessing converts every video into ONE canonical form; training-
 The spec follows the existing repo, not the other way round. (+) = created in a later stage.
 ```
 ramz-urdu-vsr/
-  CLAUDE.md  README.md  .gitignore  .env (gitignored)  pyproject.toml (+)
-  configs/pipeline.yaml (+)    # all parameters (replaces ingest.CONFIG)
+  CLAUDE.md  README.md  .gitignore  .env (gitignored)  pyproject.toml  requirements.lock.txt
+  configs/pipeline.yaml        # all parameters (replaces ingest.CONFIG); stages hash only their own sections
   src/
     preprocessing/             # the pipeline; importable as package `preprocessing`
+      cli.py                   # `ramz <stage>` / `python -m preprocessing.cli <stage>`
+      config.py runinfo.py failures.py runner.py tools.py   # Stage 0 shared pieces (use them in every stage)
       ingest.py label_clips.py check_phrases.py play_crops.py   # existing (see audit, Status log)
-      cli.py preprocess.py infer.py dataset.py ... (+)           # stage modules added per stage
+      preprocess.py infer.py dataset.py ... (+)                 # stage modules added per stage
     decoding/grammar.py        # phrase grammar (report Table 5.2)
     demo/backend/ demo/frontend/   # FastAPI + React demo
     models/                    # later (training)
@@ -251,13 +253,15 @@ Prediction on segments, top-k with calibrated confidence (temperature scaling on
 
 ---
 
-## 10. Environment (fill in Stage 0)
-- OS / CPU / RAM: TBD
-- Python: TBD
-- ffmpeg / ffprobe: TBD
-- GPU: TBD
-- Free disk: TBD
-- Key package versions: TBD
+## 10. Environment (Stage 0, 2026-11-12; `ramz env` prints the live values)
+- OS / CPU / RAM: Windows 11 Pro 10.0.22621; Intel i7-13700 (16 cores / 24 threads); 31.7 GB RAM.
+- Python: 3.12.10 in `.venv/` (Python 3.14 also installed system-wide; NOT used). Package installed editable: `pip install -e ".[dev,demo]"`, console script `ramz`.
+- ffmpeg / ffprobe: 9.0.2-full_build (www.gyan.dev), installed with `winget install Gyan.FFmpeg` into `%LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg_*\ffmpeg-9.0.2-full_build\bin`. `preprocessing.tools.find_tool` also finds it there when PATH is stale. Re-check `ffmpeg -version` from a fresh terminal after the VS Code restart.
+- GPU: NVIDIA RTX A4000, 16 GB, driver 596.71 (CUDA 13.2 driver). Also Intel UHD 770 (not used).
+- Free disk: ~148 GB on C:. Raw videos: 1.4 GB.
+- Key packages (exact list in `requirements.lock.txt`): numpy 1.26.4, scipy 1.17.1, opencv-contrib-python 4.11.0.86, mediapipe 0.10.21, pandas 3.0.6, pyarrow 21.0.0 (22+ needs numpy 2; D003), PyYAML 6.0.3, tqdm 4.70.1, pytest 9.2.0, fastapi 0.162.5, httpx 0.28.1.
+- Deferred: faster-whisper (Stage 3, CPU int8, large-v3 approved), torch with CUDA (Stage 8, needs approval for the >1 GB download), Node.js LTS (Stage 9, demo frontend build), streamlit (Stage 10).
+- Tests: `python -m pytest -q` -> 49 passed (29 existing + 20 Stage 0). Without ffprobe on PATH, 8 demo tests skip.
 
 ---
 
@@ -280,3 +284,4 @@ Prediction on segments, top-k with calibrated confidence (temperature scaling on
 - 2026-11-08 (before this spec): first pipeline built and merged (PRs #2, #3): `src/preprocessing/ingest.py` (standardise to 25 fps re-encoded mp4, MediaPipe Tasks landmarks, eye-aligned 96x96 gray mouth crop, quality gate, `data/metadata/manifest.csv`), `label_clips.py` (faster-whisper small + Hungarian assignment + HTML review page), `check_phrases.py`, `play_crops.py`, `tests/test_ingest.py`. `phrases.csv` (40 recorded + 27 grammar-only) and `src/decoding/grammar.py` (report Table 5.2) committed. 6 pilot clips (S01/S02 x P28-P30) labelled by Whisper (all score 1.0), confirmed and processed: all status OK, warning SHORT_LEAD_IN.
 - 2026-11-12 (earlier): demo merged (PR #4): `src/demo/` FastAPI backend (mock predictor, real one not connected) + React/Vite frontend, `tests/test_demo_api.py`.
 - 2026-11-12: Spec adapted to the existing repo (layout, paths, IDs, random recording order, Whisper large-v3 as main labelling signal, novel split = `split=withheld`). Docs moved into `docs/`. `.gitignore` hardened (reports/, data/interim|dataset|manifests/, images, parquet). Draft phonetics columns added to `phrases.csv`. Found: 141 raw files (131 pixel, 4 whatsapp, 6 other_phone); 4 of the 6 pilot clips are not in the raw folder; `data/processed/` is empty locally; venv has mediapipe/opencv/numpy/scipy only (no pytest, pandas, faster-whisper, torch, fastapi). Audit approved: replace ingest.py (Stages 1/2/4-6, keep it working until Stage 9), keep+improve label_clips.py (Stage 3), keep check_phrases.py, grammar.py, demo, tests; improve play_crops.py (Stage 5). Legacy CSVs go to `data/metadata/legacy/` (never deleted). 4 missing pilot clips: Mahnoor is looking, not blocking. Next: Stage 0.
+- 2026-11-12: **Stage 0 done.** ffmpeg 9.0.2 installed (winget). Installed pytest, pandas 3.0.6, pyarrow 21.0.0 (pinned: 22+ needs numpy 2), PyYAML, tqdm, fastapi/uvicorn/python-multipart/httpx. Added `pyproject.toml` (package `preprocessing` + `decoding`, script `ramz`, extras dev/demo/labels/ml/review), `requirements.lock.txt`, `configs/pipeline.yaml`, `src/preprocessing/{cli,config,runinfo,failures,runner,tools}.py`, `tests/test_stage0.py` (20 tests), `docs/DECISIONS.md` (D001-D008), README setup. `ramz env` works (141 raw videos found); every other stage is a stub that exits 2. 49/49 tests pass. Pending: re-check ffmpeg on PATH after the VS Code restart. Next: Stage 1 (wait for Mahnoor's go).
