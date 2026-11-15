@@ -1,6 +1,6 @@
-# Stage 6: QC proposal (2026-11-15 19:40 UTC)
+# Stage 6: QC (approved; 2026-11-15 19:45 UTC)
 
-**Nothing is applied.** `qc.approved` = False. These are proposals for Mahnoor; after her approval `ramz qc` writes pass / warn / fail to `data/manifests/qc.parquet`. A status never deletes a clip: `fail` only keeps it out of training (Stage 7), `warn` keeps it in and is tracked in the evaluation.
+**Applied.** Thresholds approved by Mahnoor on 2026-11-16; `ramz qc` writes pass / warn / fail to `data/manifests/qc.parquet`. A status never deletes a clip: `fail` only keeps it out of training (Stage 7); `warn` keeps it in training (blur and low lip motion included, Mahnoor 2026-11-16) and is tracked in the evaluation.
 
 All metrics are measured INSIDE each clip's trim (the speaker's own lip window, Stage 5), on the aligned crops. Images: `reports/qc/plots/` (histogram + per speaker, with the proposed lines) and `reports/qc/galleries/` (the 24 worst clips per metric).
 
@@ -36,7 +36,7 @@ All metrics are measured INSIDE each clip's trim (the speaker's own lip window, 
 - **brightness** (warn below 40, warn above 220): A mean gray below 40 is too dark to see the lips; above 220 is washed out.
 - **exposure_clip_frac** (warn above 0.05): More than 5% of the mouth-crop pixels are pure black or white (clipped).
 
-## 3. What would happen (proposal, NOT applied): pass 178, warn 10, fail 0
+## 3. Statuses (applied): pass 178, warn 10, fail 0
 
 quality_score = 1 - 0.25 per warn reason (at least 0.25); fail = 0.
 

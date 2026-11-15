@@ -273,12 +273,12 @@ quality:                                 # Stages 1, 5, 6, 9 (thresholds are pla
   min_lead_in_s: 0.5
 
 qc:                                      # Stage 6: flag, never delete. NOTHING is applied while approved is false.
-  approved: false                        # set true (and approved_by / approved_on) only after Mahnoor approves the thresholds
-  approved_by: ""
-  approved_on: ""
+  approved: true                         # Mahnoor approved the thresholds as proposed (D034): 178 pass / 10 warn / 0 fail
+  approved_by: Mahnoor
+  approved_on: "2026-11-16"
   gallery_n: 24                          # worst clips shown per metric
   warn_penalty: 0.25                     # quality_score = 1 - 0.25 per warn reason (min 0.25); fail -> 0
-  thresholds:                            # PROPOSED (reasons in reports/qc/PROPOSAL.md); metric: {warn_below/above, fail_below/above}
+  thresholds:                            # APPROVED 2026-11-16 (reasons in reports/qc/PROPOSAL.md); metric: {warn_below/above, fail_below/above}
     face_found: {fail_below: 0.9}                       # landmarks in < 90% of frames: the crop cannot follow the mouth
     longest_gap: {warn_above: 5}                        # = landmarks.max_gap_frames: a gap that was not interpolated
     effective_mouth_px: {warn_below: 53, fail_below: 25}   # < 53: the 112 px mouth crop is upsampled; < 25: lip detail gone

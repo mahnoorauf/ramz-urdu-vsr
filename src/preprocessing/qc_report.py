@@ -118,16 +118,20 @@ def write_proposal(cfg: dict, df) -> object:
                 f"{r.lip_motion_rel:.2f}x the speaker's), width change {r.width_range:.3f} ({r.width_phrase_rel:.2f}x the phrase), "
                 f"score {r.lip_motion_score:.2f}; sharpness {r.sharpness_rel:.2f}x the speaker's; trim {r.trim_s:.2f} s "
                 f"({r.trim_rel:.2f}x the phrase median); would be **{st[cid][0]}**")
-    lines = [f"# Stage 6: QC proposal ({datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')})", "",
-             f"**Nothing is applied.** `qc.approved` = {qc['approved']}. These are proposals for Mahnoor; after her approval "
-             "`ramz qc` writes pass / warn / fail to `data/manifests/qc.parquet`. A status never deletes a clip: `fail` only "
-             "keeps it out of training (Stage 7), `warn` keeps it in and is tracked in the evaluation.", "",
+    head = (f"**Applied.** Thresholds approved by {qc.get('approved_by')} on {qc.get('approved_on')}; `ramz qc` writes pass / "
+            "warn / fail to `data/manifests/qc.parquet`." if qc.get("approved") else
+            "**Nothing is applied.** These are proposals; after approval `ramz qc` writes pass / warn / fail to "
+            "`data/manifests/qc.parquet`.")
+    lines = [f"# Stage 6: QC ({'approved' if qc.get('approved') else 'proposal'}; {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')})", "",
+             head + " A status never deletes a clip: `fail` only keeps it out of training (Stage 7); `warn` keeps it in "
+             "training (blur and low lip motion included, Mahnoor 2026-11-16) and is tracked in the evaluation.", "",
              "All metrics are measured INSIDE each clip's trim (the speaker's own lip window, Stage 5), on the aligned crops. "
              "Images: `reports/qc/plots/` (histogram + per speaker, with the proposed lines) and `reports/qc/galleries/` "
              f"(the {qc['gallery_n']} worst clips per metric).", "",
              "## 1. Distributions and proposed thresholds", "", _tbl(dist), "",
              "## 2. Why these thresholds", ""] + [f"- **{m}** ({_fmt(thr[m])}): {REASONS.get(m, '')}" for m in thr] + ["",
-             f"## 3. What would happen (proposal, NOT applied): pass {counts['pass']}, warn {counts['warn']}, fail {counts['fail']}", "",
+             (f"## 3. Statuses (applied): pass {counts['pass']}, warn {counts['warn']}, fail {counts['fail']}" if qc.get("approved") else
+              f"## 3. What would happen (proposal, NOT applied): pass {counts['pass']}, warn {counts['warn']}, fail {counts['fail']}"), "",
              f"quality_score = 1 - {qc['warn_penalty']} per warn reason (at least 0.25); fail = 0.", "", _tbl(flagged), "",
              "## 4. Low lip motion: S07 P12, S09 P29 and the phrase effect", "",
              "- Lip motion depends on the PHRASE, not only on the speaker. The phrases with the smallest vertical opening are "

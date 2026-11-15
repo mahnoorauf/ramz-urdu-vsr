@@ -312,7 +312,7 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
 - **Note:** `trim.preroll_max_frames` sits in the hashed `trim` section, so adding it re-ran all 188 views once (2026-11-16). The other 185 trims are identical to the committed Stage 5 report, row by row.
 - **Say it:** "For three phrases where the speaker's lips started moving a frame or two before the segment we cut, the mouth crop starts a little earlier; the labels did not change."
 
-## D034. Stage 6 QC: per-clip metrics inside the trim, normalised per speaker and per phrase (PROPOSAL, awaiting approval)
+## D034. Stage 6 QC: per-clip metrics inside the trim, normalised per speaker and per phrase (APPROVED 2026-11-16)
 - **Proposed:** `ramz qc` measures every clip inside its trim on the aligned crops.
   - **Normalised per speaker:** blur (sharpness of the aligned mouth crop, relative to the speaker's median, because texture differs by face: D011, D016) and head pose (relative to the speaker's median, because camera height shifts whole sessions).
   - **Normalised per phrase:** lip motion, computed as the mean of vertical opening and width change, each relative to the median of the same phrase across speakers. Rounded vowels narrow the lips instead of opening them, and a measure over the whole clip hides short openings (S07 P12: 0.048 over the whole clip, normal inside the trim).
@@ -323,4 +323,17 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
   - **Guards for new data and the demo:** the other thresholds (mouth size, pose, occlusion, light, trim length) flag nothing in today's data.
 - **Status:** `qc.approved: false`, so no status is written. After approval, `ramz qc` writes `data/manifests/qc.parquet`: status, quality_score (1 - 0.25 per warn, minimum 0.25; fail = 0) and reasons. A fail only keeps a clip out of training (Stage 7); nothing is deleted.
 - **Say it:** "We measured image quality and lip movement for every clip against the same speaker and the same phrase, and flagged clips for attention instead of throwing any away."
+- **Approved by Mahnoor (2026-11-16) as proposed.**
+  - **Statuses written:** 178 pass, 10 warn, 0 fail (`data/manifests/qc.parquet`).
+  - **Warns stay in training:** low lip motion is warn-only and never a fail; blur warns stay in training too.
+  - **Recorded in the QC report:** S02's long recording refocuses at 34.9 s (sharpness about 1.6x afterwards, same brightness).
+
+## D035. Cache keys: settings that affect only specific clips are checked per clip
+- **Decision:** a setting that changes the output of specific clips only is left out of the stage's global config hash (`views.PER_CLIP_SETTINGS`; today `trim.preroll_max_frames`, used only by the approved pre-roll list). Each clip stores the values that apply to it (`clip_settings` in its sidecar), and a clip re-runs only when those values change.
+- **Why:** adding `preroll_max_frames` to the hashed `trim` section had re-run all 188 views for a change that affects 3 clips.
+- **Check:**
+  - Moving the setting out of the key re-ran all 188 views once. The manifest is identical before and after, apart from runtime.
+  - Changing `preroll_max_frames` now re-runs only the 3 approved clips (dry run: 185 skipped).
+  - A test guards it.
+- **Say it:** "Changing a setting re-processes only the clips it affects."
 

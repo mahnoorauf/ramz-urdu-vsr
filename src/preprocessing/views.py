@@ -20,9 +20,23 @@ STAGE = "views"
 HASH_SECTIONS = ("decode", "landmarks", "face_model", "alignment", "smoothing", "views", "trim", "_lips")
 
 
+# Settings that apply to SPECIFIC clips only are not part of the global hash (changing them must not re-run every clip):
+# each clip's value is stored in its sidecar and compared per clip in `done()` (see `clip_settings`).
+PER_CLIP_SETTINGS = {"trim": ("preroll_max_frames",)}
+
+
 def hash_cfg(cfg: dict) -> dict:
-    """The trim uses segments.lips only, so only that part of `segments` is hashed."""
-    return {**cfg, "_lips": cfg["segments"]["lips"]}
+    """The config as hashed for the views cache: the trim uses segments.lips only (so only that part of `segments` is
+    hashed), and per-clip settings (PER_CLIP_SETTINGS) are left out."""
+    out = {**cfg, "_lips": cfg["segments"]["lips"]}
+    for sec, keys in PER_CLIP_SETTINGS.items():
+        out[sec] = {k: v for k, v in cfg[sec].items() if k not in keys}
+    return out
+
+
+def clip_settings(item: dict) -> dict:
+    """The per-clip settings that change this clip's output (compared with its sidecar to decide a re-run)."""
+    return {"preroll_max": int(item.get("preroll_max") or 0)}
 
 
 def views_dir(cfg: dict) -> Path:
@@ -89,7 +103,7 @@ def view_clip(item: dict) -> dict:
             speech = [[round(a + k / fps, 3), round(b + k / fps, 3)] for a, b in speech]
     views, meta, quality = preprocess_video(REPO_ROOT / item["rel_path"], cfg, start, item.get("end_s"),
                                             landmarks=lm, speech_regions=speech, probe_info=item["probe"])
-    meta.update(preroll_approved=bool(item.get("preroll_max")), preroll_frames=k, view_start_s=start)
+    meta.update(preroll_approved=bool(item.get("preroll_max")), preroll_frames=k, view_start_s=start, clip_settings=clip_settings(item))
     base = views_dir(cfg)
     for v in VIEW_NAMES:
         (base / v).mkdir(parents=True, exist_ok=True)
@@ -200,7 +214,7 @@ def run(cfg: dict, args) -> int:
         side = base / "_meta" / f"{it['clip_id']}.json"
         if not is_current(side, expected, [base / v / f"{it['clip_id']}.npy" for v in VIEW_NAMES]):
             return False
-        return bool(json.loads(side.read_text(encoding="utf-8")).get("preroll_approved", False)) == bool(it["preroll_max"])
+        return json.loads(side.read_text(encoding="utf-8")).get("clip_settings") == clip_settings(it)
 
     workers = args.workers or cfg["runtime"]["workers"]
     print(f"[views] {len(work)} clips; dataset_version {cfg['views']['dataset_version']}; config hash {expected}; workers {workers}")

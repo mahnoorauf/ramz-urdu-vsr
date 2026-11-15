@@ -267,3 +267,15 @@ def test_preroll_approvals_are_a_committed_list_with_measured_frames():
     rows = list(csv.DictReader(p.open(encoding="utf-8")))
     assert {r["phrase_id"] for r in rows} == {"P15", "P17", "P23"} and all(r["approved_by"] == "Mahnoor" for r in rows)
     assert all(r["measured_preroll_frames"] == "" or 0 <= int(r["measured_preroll_frames"]) <= CFG["trim"]["preroll_max_frames"] for r in rows)
+
+
+def test_per_clip_settings_do_not_invalidate_every_clip():
+    from preprocessing.views import clip_settings
+    cfg = copy.deepcopy(CFG)
+    h = config_hash(hash_cfg(cfg), HASH_SECTIONS)
+    cfg["trim"]["preroll_max_frames"] += 3                       # affects only the approved segments ...
+    assert config_hash(hash_cfg(cfg), HASH_SECTIONS) == h        # ... so the global key does not change
+    assert clip_settings({"preroll_max": 5}) != clip_settings({"preroll_max": 8})   # but those clips re-run
+    assert clip_settings({}) == clip_settings({"preroll_max": 0})                   # and the others do not
+    cfg["trim"]["pad_s"] += 0.05                                 # a setting for every clip still changes the key
+    assert config_hash(hash_cfg(cfg), HASH_SECTIONS) != h
