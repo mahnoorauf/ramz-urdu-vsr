@@ -60,9 +60,40 @@ def view_clip(item: dict) -> dict:
     return row
 
 
-def manifest_row(j: dict, info: dict) -> dict[str, Any]:
+def boundary_check(trim: dict, fps: float, tcfg: dict) -> dict[str, Any]:
+    """Can the trim cut this speaker mid-phrase? The kept lip movement is always fully inside (it is padded), so only
+    (a) a recording that starts / ends while the lips move, or (b) a left-out lip cluster that overlaps speech and moves
+    about as much as the kept one (possibly part of the phrase) can. Returns the evidence and a verdict."""
+    dur = trim.get("duration_s") or 0.0
+    s, e = trim["start_frame"] / fps, trim["end_frame"] / fps
+    out: dict[str, Any] = {"trim_start_s": round(s, 3), "trim_end_s": round(e, 3)}
+    if trim["trim_source"] == "full_fallback":
+        return {**out, "lip_start_s": None, "lip_end_s": None, "pad_before_s": None, "pad_after_s": None,
+                "lips_at_clip_start": False, "lips_at_clip_end": False, "dropped_speech_clusters": 0,
+                "boundary_check": "no lip movement found: whole clip kept"}
+    ls, le = trim["lip_start_s"], trim["lip_end_s"]
+    chosen = [c for c in trim.get("clusters", []) if c["chosen"]]
+    act = chosen[0]["activity"] if chosen else 0.0
+    dropped = [c for c in trim.get("clusters", []) if not c["chosen"] and c["speech_overlap_s"] > 0
+               and c["activity"] >= tcfg["check_dropped_activity"] * act]
+    at_start, at_end = ls <= tcfg["check_edge_s"], le >= dur - tcfg["check_edge_s"]
+    notes = []
+    if at_start:
+        notes.append("lips already open or moving at the clip start (the recording or segment may start mid-movement)")
+    if at_end:
+        notes.append("lips still open or moving at the clip end (the recording or segment may end mid-movement)")
+    if dropped:
+        notes.append(f"{len(dropped)} left-out lip cluster(s) overlap speech: " + ", ".join(f"{c['start_s']:.2f}-{c['end_s']:.2f} s" for c in dropped))
+    return {**out, "lip_start_s": ls, "lip_end_s": le, "pad_before_s": round(ls - s, 3), "pad_after_s": round(e - le, 3),
+            "lips_at_clip_start": at_start, "lips_at_clip_end": at_end, "dropped_speech_clusters": len(dropped),
+            "boundary_check": "; ".join(notes) or "ok"}
+
+
+def manifest_row(j: dict, info: dict, cfg: dict) -> dict[str, Any]:
     t, q, jit = j["trim"], j["quality"], j["jitter_mouth_px"]
-    return {**info, "frames": j["frames"], "start_frame": t["start_frame"], "end_frame": t["end_frame"],
+    sp = j.get("speech_regions_used") or []
+    return {**info, **boundary_check(t, j["fps"], cfg["trim"]), "speech_regions": " ".join(f"{a:.2f}-{b:.2f}" for a, b in sp),
+            "frames": j["frames"], "start_frame": t["start_frame"], "end_frame": t["end_frame"],
             "trim_frames": t["end_frame"] - t["start_frame"], "trim_source": t["trim_source"], "n_lip_clusters": t.get("n_clusters", 0),
             "speech_fraction": t.get("speech_fraction"), "effective_mouth_px": q["effective_mouth_px"], "lip_motion": q["lip_motion"],
             "yaw_abs_max": q["yaw_abs_max"], "pitch_median": q["pitch_median"], "frames_occluded": q["frames_occluded"],
@@ -83,8 +114,9 @@ def run(cfg: dict, args) -> int:
     avsr_reference(cfg)                         # fails early (missing file / wrong sha256)
     clips, _ = clip_rows(cfg)
     inv = {r["clip_id"]: r for r in _nan_to_none(pd.read_parquet(resolve_path(cfg, "inventory_parquet")).to_dict("records"))}
-    audio = {r["clip_id"]: json.loads(r["speech_regions"] or "[]")
-             for r in pd.read_parquet(resolve_path(cfg, "manifest_audio")).to_dict("records")}
+    arows = pd.read_parquet(resolve_path(cfg, "manifest_audio")).to_dict("records")
+    audio = {r["clip_id"]: json.loads(r["speech_regions"] or "[]") for r in arows}
+    aflags = {r["clip_id"]: str(r.get("audio_flags") or "") for r in arows}
     labels = {}
     lp = resolve_path(cfg, "labels_csv")
     if lp.is_file():
@@ -109,7 +141,10 @@ def run(cfg: dict, args) -> int:
         info[c["clip_id"]] = {"clip_id": c["clip_id"], "kind": c["kind"], "speaker_id": lab.get("speaker_id", ""),
                               "phrase_id": lab.get("phrase_id", ""), "source_type": c.get("source_type") or "",
                               "session_id": c.get("session_id") or "", "rel_path": c["rel_path"],
-                              "start_s": c.get("start_s"), "end_s": c.get("end_s")}
+                              "start_s": c.get("start_s"), "end_s": c.get("end_s"),
+                              # Stage 2 flags of the WHOLE file (not meaningful for segments of a long recording)
+                              "stage2_start_cut": c["kind"] == "file" and "beginning may be cut off" in aflags.get(c["clip_id"], ""),
+                              "stage2_end_cut": c["kind"] == "file" and "end may be cut off" in aflags.get(c["clip_id"], "")}
     base = views_dir(cfg)
 
     def done(it: dict) -> bool:
@@ -128,7 +163,7 @@ def run(cfg: dict, args) -> int:
     for it in work:
         side = base / "_meta" / f"{it['clip_id']}.json"
         if side.is_file() and done(it):
-            rows.append(manifest_row(json.loads(side.read_text(encoding="utf-8")), info[it["clip_id"]]))
+            rows.append(manifest_row(json.loads(side.read_text(encoding="utf-8")), info[it["clip_id"]], cfg))
     if not rows:
         print("no clips with views yet")
         return 0 if summary.failed == 0 else 3

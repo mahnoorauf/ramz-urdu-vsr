@@ -209,6 +209,23 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
 - **Not yet done:** the weights are not downloaded (lab PC, about 1 GB each; ask first, hard rule 11).
 - **Say it:** "The pretrained code is open source; the pretrained weights come from research datasets that allow non-commercial academic use, which is what our project is."
 - **Report impact:** cite auto-AVSR (Ma, Haliassos, Fernandez-Lopez, Chen, Petridis, Pantic, "Auto-AVSR: Audio-Visual Speech Recognition with Automatic Labels", ICASSP 2023, doi 10.1109/ICASSP49357.2023.10096889), name the checkpoint and its training data, and state that the demo is non-commercial.
+- **Mean-face file `20words_mean_face.npy` (downloaded 2026-11-16, 1,168 bytes, sha256 dbf68b20...1422):**
+  - **What it is:** 68 x 2 averaged landmark coordinates, 136 numbers. It contains no image and no person.
+  - **Licence:** it ships inside the auto-AVSR repository, so it falls under that repository's Apache 2.0 licence.
+  - **Origin (inferred from the name only, not stated by the authors):** an average over a 20-word subset of a lip-reading dataset, probably LRW, which comes from BBC footage.
+  - **Allowed:** use in research, the report and a demo with attribution; redistribution with the licence notice.
+  - **What we do:** keep it in the git-ignored `.cache/` and record its sha256 and URL in the config (not committed, so the repo stays code-only).
+- **Summary, what is allowed** (non-commercial = no selling, no paid service):
+
+  | Item | Research | FYP report / thesis | Public demo |
+  |---|---|---|---|
+  | auto-AVSR code (Apache 2.0) | yes | yes, cite the paper | yes, keep the licence notice |
+  | mean-face file (Apache 2.0, part of the repo) | yes | yes | yes |
+  | weights `vsr_trlrs3vox2_base.pth` (LRS3 + VoxCeleb2) | yes | yes, name the checkpoint and its data | yes, if non-commercial with attribution; never redistribute the weights |
+  | weights `vsr_trlrs2lrs3vox2avsp_base.pth` (adds BBC LRS2 + AVSpeech) | yes, for comparison | yes, as a comparison | no: the BBC terms limit LRS2 content to non-commercial academic research, benchmarking only |
+  | datasets themselves (LRS3, LRS2, VoxCeleb2, AVSpeech) | not needed (we use only the weights) | cite them | not redistributed |
+
+- **Not legal advice.** For a publicly hosted demo, a short confirmation from the supervisor or university is sensible.
 
 ## D030. Stage 5 alignment: our template, and an exact replica of the auto-AVSR mouth crop
 - **Decision (our views `mouth`, `face`, `landmarks`):**
@@ -224,7 +241,11 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
 
   **Mapping our points to their layout:** semantic points map one to one: eye corners 33/133/362/263, mouth corners 61/291, the lip contours, nose tip 1, nose base 2, and the bridge interpolated from 6 to 1. Contour samples (jaw, brows, eyelids, nostrils) use the nearest vertex of the same contour after alignment. After alignment our stable points lie 0.4-4.4 px from the reference in its 256 px frame, and the mouth centre 2 px.
 
-  **Their MediaPipe path** (BlazeFace, 4 key points) is the switch `align: blazeface4`. Which of the two works better is measured when fine-tuning on the lab PC.
+  **Two config switches** let the lab PC compare against their exact pipeline:
+  - `views.mouth_pretrained.align`: `fan68` (default) or `blazeface4` (their MediaPipe path: BlazeFace 4 key points, built into mediapipe, no download).
+  - `views.mouth_pretrained.antialias`: `true` (default) or `false` (their exact steps: warp the frame into 256 x 256, then slice the patch; a test shows the result is byte-identical to theirs).
+
+  Which combination works better is measured when fine-tuning on the lab PC (validation speakers). Changing a switch re-runs only `ramz views`.
 - **Two deliberate differences:**
   - Frames are shrunk with area averaging before the warp. Our faces are 3-5x larger than LRS3's, so a direct bilinear warp would alias.
   - Crops are stored losslessly; theirs were re-encoded as mp4. Stage 8's compression augmentation covers that gap.
@@ -268,3 +289,10 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
 - **Occlusion guard:** MediaPipe gives no per-point confidence, so a frame is flagged when the lip contour jumps: robust z > 6 AND more than 0.12 IOD per point in one frame. The absolute floor is needed because fast speech reaches 0.07 (S04 opening wide), which a z-score alone flagged as occlusion in the pilot.
 - **Per-clip lip motion:** p90 - p10 of the inner lip opening inside the trim, stored for every clip. Mahnoor asked to track whether low-movement speakers do worse (Stage 6).
 - **Say it:** "Each clip is trimmed to the stretch where the person on screen moves their lips, so the voice that read the phrase to them first is never part of the training input."
+- **Checked on all 188 clips (2026-11-16):**
+  - **Trim sources:** 140 clips trimmed on lips + speech (`both`), 48 on lips alone (`visual`), 0 fallbacks. The trims keep 62% of the frames; median length 1.50 s (0.96-2.44 s).
+  - **CTC:** with the new trims, no clip is too short at stride 1 or 2.
+  - **Stage 2's 33 "beginning may be cut off" files:** none has the speaker's lips open or moving at the clip start. The speech at second 0 was the prompter, not a cut-off speaker. The same holds for the 3 "end may be cut off" files.
+  - **32 clips with a boundary note, looked at one by one:** no trim cuts a phrase.
+    - **Whole files:** resting parted lips (S10), a recording starting at the lip onset (S07 P05), and speech ending 0.08 s before the recording (S12 P12). In S13 P21 the phrase is said twice, the first take cut by the recording start, and the trim keeps the complete second take.
+    - **S01's long recording:** she keeps her mouth open between phrases. In 3 segments (P15, P17, P23), up to 1-2 frames of lip onset may lie before the approved Stage 2b segment start, which was set from her voice onset minus 0.25 s.

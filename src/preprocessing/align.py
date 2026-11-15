@@ -177,12 +177,15 @@ def noise(centers: np.ndarray) -> float:
 
 
 # ----------------------------------------------------------------------------- warping
-def warp_crop(frame: np.ndarray, m: np.ndarray, size: int) -> np.ndarray:
-    """Crop `size` x `size` from `frame` with the 2x3 matrix m (image -> output). When the crop shrinks the image, the
-    needed region is first shrunk with area averaging (no aliasing), then warped bilinearly; when it enlarges, bicubic.
-    Outside the frame: black (like auto-AVSR's BORDER_CONSTANT 0)."""
+def warp_crop(frame: np.ndarray, m: np.ndarray, size: int, antialias: bool = True) -> np.ndarray:
+    """Crop `size` x `size` from `frame` with the 2x3 matrix m (image -> output). antialias=True: when the crop shrinks
+    the image, the needed region is first shrunk with area averaging (no aliasing), then warped bilinearly; when it
+    enlarges, bicubic. antialias=False: one bilinear warpAffine straight from the frame, exactly as auto-AVSR samples
+    its 256 x 256 frame (same sampling positions). Outside the frame: black (auto-AVSR's BORDER_CONSTANT 0)."""
     import cv2
     m = np.asarray(m, float)[:2]
+    if not antialias:
+        return cv2.warpAffine(frame, m, (size, size), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
     k = math.sqrt(abs(np.linalg.det(m[:, :2])))          # output px per image px
     if k >= 1:
         return cv2.warpAffine(frame, m, (size, size), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
@@ -260,7 +263,7 @@ def avsr_matrices(lm: np.ndarray, reference: np.ndarray, pcfg: dict) -> tuple[np
     sm = avsr_smooth(full, int(pcfg["window_margin"]))
     half = pcfg["size"] // 2
     S, thr = pcfg["reference_size"], pcfg["cut_threshold"]
-    mats, boxes, notes = [], [], []
+    mats, boxes, notes, steps = [], [], [], []
     for i, p in enumerate(sm):
         m, _ = cv2.estimateAffinePartial2D(np.vstack([p[x] for x in stable]).astype(np.float64),
                                           np.vstack([ref[x] for x in stable]).astype(np.float64), method=cv2.LMEDS)
@@ -278,7 +281,20 @@ def avsr_matrices(lm: np.ndarray, reference: np.ndarray, pcfg: dict) -> tuple[np
             notes.append(f"frame {i}: patch clipped to {x1 - x0} x {y1 - y0} at the 256 frame border")
         mats.append(np.array([[1, 0, -x0], [0, 1, -y0], [0, 0, 1.0]]) @ np.vstack([m, [0, 0, 1]]))
         boxes.append((y1 - y0, x1 - x0))
+        steps.append((m, x0, y0, x1, y1))
+    avsr_matrices.steps = steps          # their two steps per frame (matrix into the 256 frame, patch box), for avsr_exact_crop
     return np.array(mats)[:, :2], np.array(boxes), notes
+
+
+def avsr_exact_crop(frame: np.ndarray, step: tuple, size: int, ref_size: int) -> np.ndarray:
+    """auto-AVSR literally: warpAffine the frame into ref_size x ref_size (bilinear, black border), slice the patch box;
+    a patch clipped at the frame border is padded with black to size x size."""
+    import cv2
+    m, x0, y0, x1, y1 = step
+    patch = cv2.warpAffine(frame, m, (ref_size, ref_size), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)[y0:y1, x0:x1]
+    out = np.zeros((size, size) + frame.shape[2:], frame.dtype)
+    out[:patch.shape[0], :patch.shape[1]] = patch[:size, :size]
+    return out
 
 
 def avsr_load_transform(video: np.ndarray, lcfg: dict) -> np.ndarray:

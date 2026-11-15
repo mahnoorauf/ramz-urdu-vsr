@@ -146,6 +146,9 @@ def trim_window(aperture: np.ndarray, fps: float, speech_regions: Optional[list]
     else:
         best, src = max(clusters, key=activity), "visual"
     s, e = max(0.0, best[0] - tc["pad_s"]), min(dur, best[1] + tc["pad_s"])
+    out["clusters"] = [{"start_s": round(c[0], 3), "end_s": round(c[1], 3), "speech_overlap_s": round(o, 3),
+                        "activity": round(activity(c), 3), "chosen": c == best} for c, o in zip(clusters, ov)]
+    out["lip_start_s"], out["lip_end_s"], out["duration_s"] = round(best[0], 3), round(best[1], 3), round(dur, 3)
     return {**out, "start_frame": int(math.floor(s * fps)), "end_frame": min(T, int(math.ceil(e * fps))), "trim_source": src,
             "speech_overlap_s": round(_overlap(best, speech), 3), "n_clusters": len(clusters),
             "audio_informative": informative, "speech_fraction": round(speech_frac, 3)}
@@ -261,6 +264,7 @@ def preprocess_video(path, cfg: dict, start_s: Optional[float] = None, end_s: Op
         pts = align.to68(lm)
         pts[~have] = np.nan
     m_avsr, boxes, avsr_notes = align.avsr_matrices(pts, ref, pc)
+    avsr_steps = list(align.avsr_matrices.steps)
 
     out = {"mouth": np.zeros((T, vc["mouth"]["size"], vc["mouth"]["size"], 3), np.uint8),
            "face": np.zeros((T, vc["face"]["size"], vc["face"]["size"], 3), np.uint8),
@@ -271,7 +275,8 @@ def preprocess_video(path, cfg: dict, start_s: Optional[float] = None, end_s: Op
             break
         out["mouth"][t] = align.warp_crop(frame, m_mouth[t], vc["mouth"]["size"])
         out["face"][t] = align.warp_crop(frame, m_face[t], vc["face"]["size"])
-        out["mouth_pretrained"][t] = align.warp_crop(frame, m_avsr[t], pc["size"])
+        out["mouth_pretrained"][t] = (align.warp_crop(frame, m_avsr[t], pc["size"]) if pc["antialias"]
+                                      else align.avsr_exact_crop(frame, avsr_steps[t], pc["size"], pc["reference_size"]))
         n = t + 1
     if n != T:
         raise ValueError(f"decoded {n} frames but the landmarks have {T}")

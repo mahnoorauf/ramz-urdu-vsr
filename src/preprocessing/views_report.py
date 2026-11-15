@@ -150,6 +150,32 @@ def ctc_recheck(cfg: dict, df) -> list[dict]:
     return out
 
 
+def trim_rows(d) -> list[dict]:
+    return [{"clip_id": r.clip_id, "speaker": r.speaker_id, "phrase": r.phrase_id, "source": r.source_type,
+             "trim_source": r.trim_source, "trim s": f"{r.trim_start_s:.2f}-{r.trim_end_s:.2f}",
+             "lips s": "" if r.lip_start_s is None or r.lip_start_s != r.lip_start_s else f"{r.lip_start_s:.2f}-{r.lip_end_s:.2f}",
+             "pad before/after": "" if r.pad_before_s is None or r.pad_before_s != r.pad_before_s else f"{r.pad_before_s:.2f}/{r.pad_after_s:.2f}",
+             "speech regions": r.speech_regions, "of s": round(r.frames / 25, 2),
+             "stage 2 flag": ("start" if r.stage2_start_cut else "") + (" end" if r.stage2_end_cut else ""),
+             "check": r.boundary_check} for r in d.sort_values(["speaker_id", "clip_id"]).itertuples()]
+
+
+def check_summary(df) -> list[dict]:
+    s2 = df[df.stage2_start_cut]
+    e2 = df[df.stage2_end_cut]
+    return [{"what": "clips", "n": len(df)},
+            {"what": "trim_source both / visual / full_fallback",
+             "n": " / ".join(str(int((df.trim_source == k).sum())) for k in ("both", "visual", "full_fallback"))},
+            {"what": "boundary check ok", "n": int((df.boundary_check == "ok").sum())},
+            {"what": "lips already open or moving at the clip start", "n": int(df.lips_at_clip_start.sum())},
+            {"what": "lips still open or moving at the clip end", "n": int(df.lips_at_clip_end.sum())},
+            {"what": "left-out lip cluster overlapping speech", "n": int((df.dropped_speech_clusters > 0).sum())},
+            {"what": "Stage 2 'beginning may be cut off' (whole files)", "n": len(s2)},
+            {"what": "... of these: lips already open or moving at the clip start", "n": int(s2.lips_at_clip_start.sum())},
+            {"what": "Stage 2 'end may be cut off' (whole files)", "n": len(e2)},
+            {"what": "... of these: lips still open or moving at the clip end", "n": int(e2.lips_at_clip_end.sum())}]
+
+
 def write_outputs(cfg: dict, df, ran: list[str], failures: int) -> Path:
     import pandas as pd
     rep = resolve_path(cfg, "views_reports")
@@ -159,6 +185,9 @@ def write_outputs(cfg: dict, df, ran: list[str], failures: int) -> Path:
               sheet(cfg, df, picks, "mouth_pretrained", 8, rep / "sheet_mouth_pretrained.png", pretrained_display(cfg)),
               sheet(cfg, df, picks, "face", 4, rep / "sheet_face.png")]
     sheets += trim_sheet(cfg, df, picks, rep / "trims.png")
+    noted = df[df.boundary_check != "ok"].sort_values(["kind", "speaker_id", "clip_id"])
+    if len(noted):   # every clip with a boundary note, for a look
+        sheets += trim_sheet(cfg, df, [(c, "boundary note") for c in noted.clip_id], rep / "trims_noted.png")
     fps = cfg["decode"]["target_fps"]
     jit = []
     for name, g in [("all", df)] + list(df.groupby("source_type")):
@@ -185,11 +214,16 @@ def write_outputs(cfg: dict, df, ran: list[str], failures: int) -> Path:
              "`jitter` = median frame-to-frame movement; `noise` = median second difference (high-frequency noise only); "
              "`drift` = mean distance between the smoothed and the raw crop centre. One-Euro is causal and lags real head "
              "motion by about 1 frame; Savitzky-Golay is centred (no lag). Window chosen in D031.", "", _tbl(jit), "",
-             "## 3. Trims", "", _tbl([{"clip_id": r.clip_id, "speaker": r.speaker_id, "phrase": r.phrase_id, "source": r.source_type,
-                                      "trim": f"{r.start_frame}-{r.end_frame}", "of": r.frames, "trim_source": r.trim_source,
-                                      "speech share": r.speech_fraction, "lip clusters": r.n_lip_clusters, "lip motion": r.lip_motion}
-                                     for r in df.sort_values(["speaker_id", "clip_id"]).itertuples()]) if len(df) <= 20 else
-             "(per-clip table in data/manifests/manifest_views.csv)", "",
+             "## 3. Trims and the mid-phrase check", "",
+             f"How the trim is chosen: D032. Padding `trim.pad_s` = {cfg['trim']['pad_s']} s on both sides (less only where the clip "
+             "ends). The kept lip movement is always fully inside the trim, so a trim can only cut the speaker mid-phrase when "
+             "(a) the recording itself starts or ends while the lips move, or (b) a left-out lip cluster overlaps speech "
+             "(possibly part of the phrase). Times in seconds from the clip start (segments: from the segment start).", "",
+             "### 3.1 Summary", "", _tbl(check_summary(df)), "",
+             "### 3.2 Clips Stage 2 flagged (speech from the very start / to the very end of the file)", "",
+             _tbl(trim_rows(df[df.stage2_start_cut | df.stage2_end_cut])), "",
+             "### 3.3 Every clip with a boundary note", "", _tbl(trim_rows(df[df.boundary_check != "ok"])), "",
+             "### 3.4 All clips", "", _tbl(trim_rows(df)), "",
              "## 4. CTC length check with the new trims (clips too short; D027)", "", _tbl(ctc_recheck(cfg, df)), "",
              "## 5. Lip motion per speaker (Mahnoor: track whether low-movement speakers do worse)", "",
              _tbl([{"speaker": s, "clips": len(g), "lip motion median": round(g.lip_motion.median(), 3), "min": g.lip_motion.min(),

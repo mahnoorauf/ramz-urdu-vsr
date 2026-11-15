@@ -199,3 +199,53 @@ def test_preprocess_video_on_a_real_clip_with_cached_and_fresh_landmarks():
         assert np.array_equal(v1[k], v2[k]), k                     # the demo path (fresh landmarks) = the dataset path
     assert m1["trim"] == m2["trim"] and 0 <= m1["trim"]["start_frame"] < m1["trim"]["end_frame"] <= 65
     assert q1["quality_reasons"] == [] and q1["effective_mouth_px"] > 100
+
+
+def test_without_antialiasing_the_crop_equals_their_two_step_pipeline():
+    """antialias: false = auto-AVSR exactly: warp the frame into 256 x 256, then slice the 96 x 96 patch; the default
+    (antialias: true) differs on purpose."""
+    import cv2
+    rng = np.random.default_rng(3)
+    frame = rng.integers(0, 255, (900, 700, 3), dtype=np.uint8)
+    m = align.params_to_matrix(0.31, 0.08, -40.0, -25.0)[:2]           # a similarity into the 256 frame
+    x0, y0 = 81, 110
+    theirs = cv2.warpAffine(frame, m, (256, 256), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)[y0:y0 + 96, x0:x0 + 96]
+    ours = align.avsr_exact_crop(frame, (m, x0, y0, x0 + 96, y0 + 96), 96, 256)
+    assert np.array_equal(ours, theirs)
+    assert not np.array_equal(align.warp_crop(frame, (np.array([[1, 0, -x0], [0, 1, -y0], [0, 0, 1.0]]) @ np.vstack([m, [0, 0, 1]]))[:2], 96), theirs)
+
+
+def test_boundary_check_reports_clip_edges_and_left_out_speech():
+    from preprocessing.views import boundary_check
+    tc = CFG["trim"]
+    trim = {"trim_source": "both", "start_frame": 0, "end_frame": 50, "duration_s": 3.0, "lip_start_s": 0.0, "lip_end_s": 1.75,
+            "clusters": [{"start_s": 0.0, "end_s": 1.75, "speech_overlap_s": 1.0, "activity": 4.0, "chosen": True},
+                         {"start_s": 2.5, "end_s": 2.9, "speech_overlap_s": 0.3, "activity": 2.0, "chosen": False}]}
+    b = boundary_check(trim, 25, tc)
+    assert b["lips_at_clip_start"] and not b["lips_at_clip_end"] and b["dropped_speech_clusters"] == 1
+    assert b["pad_before_s"] == 0.0 and b["pad_after_s"] == 0.25 and b["boundary_check"] != "ok"
+    trim["lip_start_s"] = trim["clusters"][0]["start_s"] = 0.5
+    trim["clusters"][1]["speech_overlap_s"] = 0.0
+    trim["start_frame"] = 6
+    assert boundary_check(trim, 25, tc)["boundary_check"] == "ok"
+
+
+def test_the_lab_pc_switches_run_end_to_end():
+    """mouth_pretrained with their MediaPipe alignment (blazeface4) and their exact warp (antialias off) gives a crop of
+    the same mouth as our default (fan68, antialias on)."""
+    from preprocessing.config import resolve_path
+    from preprocessing.preprocess import preprocess_video
+    cached = resolve_path(CFG, "landmarks_dir") / "59163d4f0890.npz"
+    if not (RAW.is_file() and cached.is_file() and (ROOT / CFG["views"]["mouth_pretrained"]["reference"]).is_file()):
+        pytest.skip("raw clip, Stage 4 landmarks or mean face not on this machine")
+    probe = {"display_width": 1080, "display_height": 1920, "is_interlaced": False, "is_vfr": False}
+    lm = dict(np.load(cached))
+    base, _, _ = preprocess_video(RAW, CFG, landmarks=lm, probe_info=probe)
+    for align_, aa in (("blazeface4", True), ("fan68", False), ("blazeface4", False)):
+        cfg = copy.deepcopy(CFG)
+        cfg["views"]["mouth_pretrained"].update(align=align_, antialias=aa)
+        v, _, q = preprocess_video(RAW, cfg, landmarks=lm, probe_info=probe)
+        assert v["mouth_pretrained"].shape == base["mouth_pretrained"].shape and q["avsr_notes_count"] == 0
+        diff = np.abs(v["mouth_pretrained"].astype(float) - base["mouth_pretrained"].astype(float)).mean()
+        assert diff < 40, (align_, aa, diff)                           # same mouth, slightly different framing / sharpness
+        assert np.array_equal(v["mouth"], base["mouth"])               # our own views do not depend on these switches

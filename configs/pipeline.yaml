@@ -237,6 +237,7 @@ views:                                   # Stage 5; adding a view = config chang
   mouth_pretrained:                      # auto-AVSR (Ma et al. 2023) mouth crop, replicated from its code (D030)
     size: 96                             # RGB uint8 stored; gray + normalised at load
     align: fan68                         # fan68 (our 478 points mapped to their 68-point layout) | blazeface4 (their MediaPipe path)
+    antialias: true                      # true: area-average shrink before the warp (ours); false: their exact steps (warp to 256, slice)
     reference: .cache/models/auto_avsr/retinaface/20words_mean_face.npy   # Apache 2.0, from github.com/mpc001/auto_avsr
     reference_sha256: dbf68b2044171e1160716df7c53e8bbfaa0ee8c61fb41171d04cb6092bb81422
     reference_url: https://raw.githubusercontent.com/mpc001/auto_avsr/main/preparation/detectors/retinaface/20words_mean_face.npy
@@ -255,6 +256,8 @@ trim:                                    # Stage 5: the speaker's own lip-moveme
   pad_s: 0.25
   cluster_gap_s: 0.6                     # lip episodes closer than this belong to one utterance
   audio_uninformative_frac: 0.8          # speech in more than this share of the clip (noisy room) -> lips decide alone
+  check_edge_s: 0.08                     # report: lips already moving within this of the clip start/end = recording cut mid-movement
+  check_dropped_activity: 0.25           # report: a left-out lip cluster overlapping speech with >= this share of the kept one's movement
 
 quality:                                 # Stages 1, 5, 6, 9 (thresholds are placeholders until Stage 6 approval)
   duration_s: [0.5, 10.0]                # keep equal to ingest.CONFIG["duration"] until Stage 9 (test checks it)
