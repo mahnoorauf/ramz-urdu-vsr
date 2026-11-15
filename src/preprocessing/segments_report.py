@@ -47,7 +47,8 @@ def render_segment_sheets(seg_rows: list[dict], cfg: dict) -> list[Path]:
                 lines = [f"{r['segment_id']}", f"{r['start_s']:.2f}-{r['end_s']:.2f} s (pad to {r['padded_start_s']:.2f}-{r['padded_end_s']:.2f})",
                          f"frames {r['start_frame']}-{r['end_frame']} @{r['fps']} fps",
                          f"proposed: {r['proposed_phrase_id'] or '-'} {r['proposed_roman']}",
-                         f"conf {r['confidence']:.2f} {r['confidence_level']}; {r['label_source'][:24]}",
+                         f"review: {r.get('review_decision', '-')} {r.get('phrase_id') or ''}"
+                         + (f" (start +{r['trim_start_s']:g} s)" if r.get("trim_start_s") else ""),
                          f"words {r['n_words']}  audio {r['audio_overlap']:.0%}  lips {r['lips_overlap']:.0%}"]
                 for k, line in enumerate(lines):
                     cv2.putText(label, line, (6, 22 + k * 22), cv2.FONT_HERSHEY_SIMPLEX, 0.48, col if k in (0, 3, 4) else (40, 40, 40), 1, cv2.LINE_AA)
@@ -67,14 +68,20 @@ def render_segment_sheets(seg_rows: list[dict], cfg: dict) -> list[Path]:
 def write_report(seg_rows: list[dict], summaries: list[dict], phrases: list[dict], cfg: dict, sheets: list[Path], meta: dict) -> Path:
     out = resolve_path(cfg, "reports_dir") / "segments"
     out.mkdir(parents=True, exist_ok=True)
+    from .urdu import official_urdu
     byid = {p["id"]: p for p in phrases}
+    official = official_urdu(resolve_path(cfg, "phrases_csv"))   # the ONLY source of Urdu text in this report
     sc = cfg["segments"]
     L = ["# Stage 2b: segments of the long recordings", "",
          f"Generated {datetime.now(timezone.utc).isoformat(timespec='seconds')} | git {meta.get('git_commit')}"
          f"{' (dirty)' if meta.get('git_dirty') else ''} | config hash {meta.get('config_hash')}", "",
          "Nothing was cut: every segment is a time / frame range into the original file (`data/manifests/segments.parquet`). "
-         "Review clips in `data/interim/segments/clips/` are small copies for listening only. Labels are PROPOSALS until "
-         "approved in `data/interim/segments/review.html` and saved as `data/metadata/segment_labels.csv`.", ""]
+         "Review clips in `data/interim/segments/clips/` are small copies for listening only. Mahnoor's review is "
+         "`data/metadata/segment_labels.csv` (as she saved it) and `data/metadata/segment_label_decisions.csv` (how each row "
+         "was read). Urdu text in this report comes only from `phrases.csv` by phrase_id; the Whisper column is a draft.", ""]
+    dec = [r.get("review_decision", "not reviewed") for r in seg_rows]
+    L += [f"Review: {dec.count('approved')} approved, {dec.count('excluded')} excluded, {dec.count('ask')} waiting for Mahnoor, "
+          f"{dec.count('not reviewed')} not reviewed.", ""]
     if any(s["needs_recheck"] for s in summaries):
         L += [f"> **Draft transcripts:** Whisper `{summaries[0]['whisper_model']}` was used because `{cfg['whisper']['model']}` does not fit "
               "in this machine's memory (D018). Every segment is marked `needs_recheck`: re-run `ramz segments --force` on the lab PC "
@@ -93,11 +100,16 @@ def write_report(seg_rows: list[dict], summaries: list[dict], phrases: list[dict
               f"- Segments without a proposal (possible retakes, extra words or noise): {', '.join(s['unassigned_segments']) or 'none'}",
               f"- Whisper {s['whisper_model']}: {s.get('seconds_whisper')} s, peak memory {s.get('whisper_peak_memory_gb')} GB.", ""]
         rows = [r for r in seg_rows if r["parent_clip_id"] == s["parent_clip_id"]]
-        L.append(_md_table(["#", "start-end s", "frames @25", "words", "audio", "lips", "transcript", "proposed", "conf", "source", "notes"],
-                           [[r["seg_index"], f"{r['start_s']:.2f}-{r['end_s']:.2f}", f"{r['start_frame']}-{r['end_frame']}", r["n_words"],
-                             f"{r['audio_overlap']:.0%}", f"{r['lips_overlap']:.0%}", r["transcript"],
-                             f"{r['proposed_phrase_id']} {r['proposed_roman']}".strip(), f"{r['confidence']:.2f} {r['confidence_level']}",
-                             r["label_source"], r["notes"]] for r in rows]))
+        L.append(_md_table(["#", "start-end s", "frames @25", "audio", "lips", "proposed (official text)", "conf", "source",
+                            "review", "label (official text)", "Whisper heard (draft, not official)", "notes"],
+                           [[r["seg_index"], f"{r['start_s']:.2f}-{r['end_s']:.2f}", f"{r['start_frame']}-{r['end_frame']}",
+                             f"{r['audio_overlap']:.0%}", f"{r['lips_overlap']:.0%}",
+                             f"{r['proposed_phrase_id']} {official.get(r['proposed_phrase_id'], '')}".strip(),
+                             f"{r['confidence']:.2f} {r['confidence_level']}", r["label_source"],
+                             f"{r.get('review_decision', '-')}" + (f", start +{r['trim_start_s']:g} s" if r.get("trim_start_s") else ""),
+                             f"{r.get('phrase_id') or ''} {official.get(r.get('phrase_id') or '', '')}".strip()
+                             + (f" (take {int(r['take'])})" if r.get("take") else ""),
+                             r["whisper_text"], "; ".join(x for x in (r["notes"], r.get("review_reason", "")) if x)] for r in rows]))
     L += ["", "## 2. Method", "",
           f"- Utterances: Silero speech regions + Whisper words (prob >= {sc['word_min_prob']}), merged across pauses < {sc['min_pause_s']} s; "
           f"when SNR < {sc['quiet_snr_db']} dB, lip-movement episodes lead and overlapping audio regions join. Longer than {sc['max_utt_s']} s "

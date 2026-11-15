@@ -79,6 +79,13 @@ def build_parser() -> argparse.ArgumentParser:
         elif name == "prepare":
             p.add_argument("video", help="path of the video to prepare")
     # tools (not pipeline stages)
+    q = sub.add_parser("phrases", help="tool: check the official Urdu text in phrases.csv and its approval lock",
+                       description="Print every phrase with standard-form problems and spelling suspicions, and whether the "
+                                   "Urdu text still matches the approved lock. --approve records the hash (only after "
+                                   "Mahnoor approves the spellings). Exit 0 = OK, 1 = problems.")
+    q.add_argument("--approve", action="store_true", help="record the hash of the current Urdu text as approved")
+    q.add_argument("--by", default="", help="who approved (with --approve)")
+    q.add_argument("--config", default=None, help="pipeline config (default: configs/pipeline.yaml)")
     p = sub.add_parser("compare-manifest", help="tool: compare the raw manifest with another file list by sha256",
                        description="Compare data/metadata/raw_manifest.csv (or --ours) with another machine's "
                                    "inventory.csv or raw_manifest.csv by content hash; lists missing, extra and "
@@ -177,6 +184,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if getattr(args, "workers", None) is not None and args.workers < 1:
         print("--workers must be >= 1", file=sys.stderr)
         return 1
+
+    if args.stage == "phrases":
+        from .urdu import run_cli
+        return run_cli(cfg, approve=args.approve, approved_by=args.by)
 
     if args.stage == "compare-manifest":
         from .raw_manifest import run_compare

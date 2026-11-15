@@ -341,9 +341,9 @@ def segment_recording(row: dict, cfg: dict, phrases: list[dict], transcript: dic
             **frame_range(ps, pe, fps, pts),
             "audio_overlap": overlap_fraction((s, e), audio_iv), "lips_overlap": overlap_fraction((s, e), lips_iv),
             "n_words": sum(1 for w in words if s <= (w["start"] + w["end"]) / 2 < e),
-            "transcript": txt, "whisper_model": model, "needs_recheck": bool(transcript.get("needs_recheck")),
+            "whisper_text": txt, "whisper_model": model, "needs_recheck": bool(transcript.get("needs_recheck")),
             "proposed_phrase_id": ph["id"] if ph else "", "proposed_roman": ph["roman"] if ph else "",
-            "proposed_urdu": ph["urdu"] if ph else "", "text_score": pr["score"], "best_text_phrase_id": best["id"] if best else "",
+            "text_score": pr["score"], "best_text_phrase_id": best["id"] if best else "",
             "best_text_score": pr["best_score"], "margin": pr["margin"], "confidence": pr["confidence"],
             "confidence_level": pr["level"], "label_source": pr["source"], "notes": "; ".join(notes),
         })
@@ -375,71 +375,120 @@ def export_review_clip(src: Path, dst: Path, start: float, end: float, rcfg: dic
     tmp.replace(dst)
 
 
-def load_approved(cfg: dict) -> dict[str, dict]:
-    """Mahnoor's approved segment labels (data/metadata/segment_labels.csv), by segment clip_id."""
-    p = resolve_path(cfg, "segment_labels")
+DECISION_COLUMNS = ["segment_id", "reviewed_clip_id", "phrase_id", "decision", "trim_start_s", "reason"]
+
+
+def load_decisions(cfg: dict) -> dict[str, dict]:
+    """Mahnoor's review, interpreted (data/metadata/segment_label_decisions.csv), keyed by the clip_id she reviewed.
+    decision: approved | excluded | ask. trim_start_s: seconds cut from the start of the clip she watched (the
+    padded start). The raw file she downloaded is kept unchanged in data/metadata/segment_labels.csv."""
+    p = resolve_path(cfg, "segment_decisions")
     if not p.is_file():
         return {}
     with p.open(newline="", encoding="utf-8-sig") as f:
-        return {r["clip_id"]: r for r in csv.DictReader(f) if r.get("clip_id")}
+        return {r["reviewed_clip_id"]: r for r in csv.DictReader(f) if r.get("reviewed_clip_id")}
 
 
-REVIEW_COLUMNS = ["segment_id", "clip_id", "parent_clip_id", "parent_rel_path", "start_s", "end_s", "padded_start_s",
-                  "padded_end_s", "transcript", "proposed_phrase_id", "proposed_roman", "confidence", "confidence_level",
-                  "label_source", "whisper_model", "needs_recheck", "notes", "review_clip", "approved", "phrase_id", "review_notes"]
+def apply_decisions(seg_rows: list[dict], decisions: dict[str, dict], cfg: dict, pts: Optional[np.ndarray] = None) -> None:
+    """Attach the review decision to each segment (in place). An approved trim moves the padded start later, so the
+    segment's range, frames and content clip_id change; `reviewed_clip_id` keeps the link to what was reviewed.
+    Takes are numbered per parent recording and phrase in time order."""
+    fps, n_hex = cfg["decode"]["target_fps"], cfg["ingest"]["clip_id_hex_chars"]
+    for r in seg_rows:
+        r.setdefault("reviewed_clip_id", r["clip_id"])
+        d = decisions.get(r["reviewed_clip_id"])
+        r["review_decision"] = d["decision"] if d else "not reviewed"
+        r["review_reason"] = d["reason"] if d else ""
+        r["phrase_id"] = d["phrase_id"] if d and d["decision"] == "approved" else ""
+        trim = float(d["trim_start_s"] or 0) if d and d["decision"] == "approved" else 0.0
+        r["trim_start_s"] = trim
+        if trim > 0:
+            ps = round(r["padded_start_s"] + trim, 3)
+            if ps >= r["padded_end_s"]:
+                raise ValueError(f"{r['segment_id']}: trim {trim} s removes the whole segment")
+            r["padded_start_s"] = ps
+            r["start_s"] = max(r["start_s"], ps)
+            r["duration_s"] = round(r["padded_end_s"] - ps, 3)
+            r.update({f"utt_{k}": v for k, v in frame_range(r["start_s"], r["end_s"], fps).items()})
+            r.update(frame_range(ps, r["padded_end_s"], fps, pts))
+            r["clip_id"] = segment_clip_id(r["parent_sha256"], ps, r["padded_end_s"], n_hex)
+    count: dict[tuple, int] = {}
+    for r in sorted(seg_rows, key=lambda x: (x["parent_clip_id"], x["start_s"])):
+        if r["phrase_id"]:
+            k = (r["parent_clip_id"], r["phrase_id"])
+            count[k] = count.get(k, 0) + 1
+            r["take"] = count[k]
+        else:
+            r["take"] = None
+
+
+REVIEW_COLUMNS = ["segment_id", "clip_id", "reviewed_clip_id", "parent_clip_id", "parent_rel_path", "start_s", "end_s",
+                  "padded_start_s", "padded_end_s", "trim_start_s", "whisper_text", "proposed_phrase_id", "proposed_roman",
+                  "confidence", "confidence_level", "label_source", "whisper_model", "needs_recheck", "notes", "review_clip",
+                  "review_decision", "phrase_id", "take", "review_reason"]
 LABEL_COLUMNS = ["segment_id", "clip_id", "parent_clip_id", "start_s", "end_s", "phrase_id", "approved", "notes"]
 
 
 def write_review(seg_rows: list[dict], summaries: list[dict], phrases: list[dict], cfg: dict) -> tuple[Path, Path]:
     """The draft review CSV (data/manifests/) and an HTML page (segments_dir/review.html) to play each segment,
-    fix its phrase, approve it and download segment_labels.csv (to be saved in data/metadata/)."""
-    approved = load_approved(cfg)
+    fix its phrase, approve it and download segment_labels.csv (to be saved in data/metadata/).
+    Urdu on the page comes ONLY from phrases.csv by phrase_id (`urdu.official_urdu`). Whisper's text is shown
+    separately as a draft, never as the phrase text (hard rule 15)."""
+    from .urdu import official_urdu
     rv = resolve_path(cfg, "segments_review_csv")
     rv.parent.mkdir(parents=True, exist_ok=True)
     with rv.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=REVIEW_COLUMNS, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
-        for r in seg_rows:
-            a = approved.get(r["clip_id"], {})
-            w.writerow({**r, "approved": a.get("approved", ""), "phrase_id": a.get("phrase_id", ""), "review_notes": a.get("notes", "")})
+        w.writerows(seg_rows)
+    official = official_urdu(resolve_path(cfg, "phrases_csv"))
     recorded = [p for p in phrases if (p.get("recorded") or "").strip() == "1"]
+    roman = {p["id"]: p["roman"] for p in recorded}
     opts = '<option value="">(not a phrase / unclear)</option>' + "".join(
         f'<option value="{p["id"]}">{p["id"]}  {html.escape(p["roman"])}  ({html.escape(p.get("english", ""))})</option>' for p in recorded)
-    data = [{k: r[k] for k in ("segment_id", "clip_id", "parent_clip_id", "start_s", "end_s", "transcript", "proposed_phrase_id",
-                               "confidence", "confidence_level", "label_source", "notes", "needs_recheck")} for r in seg_rows]
-    for d in data:
-        a = approved.get(d["clip_id"])
-        d["phrase_id"] = a["phrase_id"] if a else d["proposed_phrase_id"]
-        d["approved"] = bool(a and a.get("approved") == "1")
-        d["review_notes"] = a.get("notes", "") if a else ""
+    seg_dir = resolve_path(cfg, "segments_dir")
+    data = []
+    for r in seg_rows:
+        clip = Path(REPO_ROOT / r["review_clip"]) if r.get("review_clip") else None
+        data.append({"segment_id": r["segment_id"], "clip_id": r["clip_id"], "parent_clip_id": r["parent_clip_id"],
+                     "start_s": r["padded_start_s"], "end_s": r["padded_end_s"], "whisper_text": r["whisper_text"],
+                     "proposed_phrase_id": r["proposed_phrase_id"], "confidence_level": r["confidence_level"],
+                     "label_source": r["label_source"], "notes": r["notes"], "decision": r.get("review_decision", "not reviewed"),
+                     "reason": r.get("review_reason", ""), "phrase_id": r.get("phrase_id") or r["proposed_phrase_id"],
+                     "approved": r.get("review_decision") == "approved",
+                     "src": clip.relative_to(seg_dir).as_posix() if clip and clip.is_relative_to(seg_dir) else ""})
     miss = "".join(f"<li><b>{html.escape(s['rel_path'])}</b>: {s['n_segments']} segments; missing from the sheet: "
                    f"{', '.join(s['missing']) or 'none'}</li>" for s in summaries)
+    model = html.escape(str(seg_rows[0]["whisper_model"])) if seg_rows else "-"
+    recheck = " (to be re-checked with large-v3)" if any(r["needs_recheck"] for r in seg_rows) else ""
     page = f"""<!doctype html><html><head><meta charset="utf-8"><title>Ramz segment review</title>
 <style>body{{font:15px system-ui;margin:16px;max-width:1100px}}.row{{display:flex;gap:14px;align-items:center;border:1px solid #ccc;border-radius:8px;padding:8px;margin:8px 0}}
 .low{{border-color:#d33;background:#fff4f4}}.medium{{border-color:#e90;background:#fffaf0}}.none{{border-color:#999;background:#f3f3f3}}.ok{{outline:3px solid #2a2}}
-video{{width:240px;border-radius:6px}}small{{color:#555}}.ur{{font-size:20px;direction:rtl}}button{{padding:8px 14px;font-size:15px}}input[type=text]{{width:260px}}</style></head><body>
+video{{width:240px;border-radius:6px}}small{{color:#555}}.ur{{font-size:22px;direction:rtl}}.wh{{color:#888;font-size:13px}}button{{padding:8px 14px;font-size:15px}}input[type=text]{{width:260px}}</style></head><body>
 <h2>Ramz: review the segments of the long recordings</h2>
 <p>Play each segment (it includes {cfg['trim']['pad_s']} s padding). Pick the phrase actually spoken, or "(not a phrase / unclear)", tick <b>approved</b>,
-and press <b>Download</b>. Save the file as <b>data/metadata/segment_labels.csv</b>. Red = low confidence, orange = medium, grey = no proposal.
-Draft transcripts come from Whisper <b>{html.escape(str(seg_rows[0]['whisper_model']) if seg_rows else '-')}</b>{' and must be re-checked with large-v3' if any(r['needs_recheck'] for r in seg_rows) else ''}.
-Nothing on this page leaves this computer.</p><ul>{miss}</ul>
+and press <b>Download</b>. Save the file as <b>data/metadata/segment_labels.csv</b>. Red = low confidence, orange = medium, grey = no proposal.</p>
+<p>The large Urdu line is the <b>official text from phrases.csv</b> for the selected phrase. The grey line is what Whisper <b>{model}</b> heard:
+a draft, often misspelled, never used as a label{recheck}. Nothing on this page leaves this computer.</p><ul>{miss}</ul>
 <p><button onclick="dl()">Download segment_labels.csv</button> <span id="stat"></span></p><div id="rows"></div>
 <script>const D={json.dumps(data, ensure_ascii=False)};const OPTS=`{opts}`;
+const OFFICIAL={json.dumps(official, ensure_ascii=False)};const ROMAN={json.dumps(roman, ensure_ascii=False)};
 const rows=document.getElementById('rows');
 D.forEach((r,i)=>{{const d=document.createElement('div');d.className='row '+r.confidence_level;d.id='r'+i;
-d.innerHTML=`<video controls preload="none" src="clips/${{r.segment_id}}.mp4"></video><div><b>${{r.segment_id}}</b> <small>${{r.start_s.toFixed(2)}}-${{r.end_s.toFixed(2)}} s | proposed ${{r.proposed_phrase_id||'none'}} (${{r.confidence_level}}, ${{r.label_source}})</small><br>
-<span class="ur">${{r.transcript||'(no words)'}}</span><br><small>${{r.notes||''}}</small><br>
+d.innerHTML=`<video controls preload="none" src="${{r.src}}"></video><div><b>${{r.segment_id}}</b> <small>${{r.start_s.toFixed(2)}}-${{r.end_s.toFixed(2)}} s | proposed ${{r.proposed_phrase_id||'none'}} (${{r.confidence_level}}, ${{r.label_source}}) | review: ${{r.decision}}</small><br>
+<span class="ur" id="u${{i}}"></span> <small id="m${{i}}"></small><br><span class="wh">Whisper heard (draft, not official): ${{r.whisper_text||'(nothing)'}}</span><br><small>${{r.notes||''}} ${{r.reason||''}}</small><br>
 <select id="s${{i}}" onchange="chk()">${{OPTS}}</select> <label><input type="checkbox" id="a${{i}}" onchange="chk()"> approved</label>
 <input type="text" id="n${{i}}" placeholder="notes (e.g. retake, two phrases)"></div>`;
-rows.appendChild(d);document.getElementById('s'+i).value=r.phrase_id;document.getElementById('a'+i).checked=r.approved;document.getElementById('n'+i).value=r.review_notes;}});
-function chk(){{let a=0;D.forEach((r,i)=>{{const ok=document.getElementById('a'+i).checked;a+=ok;document.getElementById('r'+i).classList.toggle('ok',ok);}});
+rows.appendChild(d);document.getElementById('s'+i).value=r.phrase_id;document.getElementById('a'+i).checked=r.approved;}});
+function chk(){{let a=0;D.forEach((r,i)=>{{const ok=document.getElementById('a'+i).checked;a+=ok;document.getElementById('r'+i).classList.toggle('ok',ok);
+const p=document.getElementById('s'+i).value;document.getElementById('u'+i).textContent=OFFICIAL[p]||'';document.getElementById('m'+i).textContent=p?(p+' '+(ROMAN[p]||'')):'';}});
 document.getElementById('stat').textContent=a+' of '+D.length+' approved';}}
 function esc(s){{return '"'+String(s).replace(/"/g,'""')+'"';}}
 function dl(){{let out='{",".join(LABEL_COLUMNS)}\\n';D.forEach((r,i)=>{{out+=[r.segment_id,r.clip_id,r.parent_clip_id,r.start_s,r.end_s,
 document.getElementById('s'+i).value,document.getElementById('a'+i).checked?1:0,esc(document.getElementById('n'+i).value)].join(',')+'\\n';}});
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([out],{{type:'text/csv'}}));a.download='segment_labels.csv';a.click();}}
 chk();</script></body></html>"""
-    page_path = resolve_path(cfg, "segments_dir") / "review.html"
+    page_path = seg_dir / "review.html"
     page_path.parent.mkdir(parents=True, exist_ok=True)
     page_path.write_text(page, encoding="utf-8")
     return rv, page_path
@@ -448,9 +497,8 @@ chk();</script></body></html>"""
 # ----------------------------------------------------------------------------- clips table
 def build_clips(inv: list[dict], seg_rows: list[dict], cfg: dict) -> list[dict]:
     """Every clip later stages process: whole files (kind=file), long parents (kind=parent, use=False once they have
-    segments) and segments (kind=segment, a time range into the parent). `use` = process it; duplicates are kept as
-    rows (use=False) so every file stays traceable."""
-    approved = load_approved(cfg)
+    segments) and segments (kind=segment, a time range into the parent). `use` = process it: excluded segments and
+    those still awaiting a decision are kept as rows with use=False. Duplicates are kept as rows (use=False) too."""
     long_max = cfg["quality"]["duration_s"][1]
     seg_parents = {r["parent_clip_id"] for r in seg_rows}
     out = []
@@ -461,18 +509,18 @@ def build_clips(inv: list[dict], seg_rows: list[dict], cfg: dict) -> list[dict]:
         out.append({"clip_id": r["clip_id"], "kind": kind, "use": bool(use), "rel_path": r["rel_path"], "parent_clip_id": None,
                     "segment_id": None, "start_s": None, "end_s": None, "start_frame": None, "end_frame": None,
                     "source_type": r["source_type"], "session_id": r.get("session_id"), "duplicate_of": r.get("duplicate_of"),
-                    "proposed_phrase_id": None, "phrase_id": None, "label_status": "needs Stage 3"})
+                    "proposed_phrase_id": None, "phrase_id": None, "take": None, "label_status": "needs Stage 3"})
     src = {r["clip_id"]: r for r in inv}
+    status = {"approved": "approved", "excluded": "excluded by reviewer", "ask": "awaiting Mahnoor"}
     for s in seg_rows:
-        a = approved.get(s["clip_id"])
         p = src.get(s["parent_clip_id"], {})
-        out.append({"clip_id": s["clip_id"], "kind": "segment", "use": True, "rel_path": s["parent_rel_path"],
-                    "parent_clip_id": s["parent_clip_id"], "segment_id": s["segment_id"], "start_s": s["padded_start_s"],
-                    "end_s": s["padded_end_s"], "start_frame": s["start_frame"], "end_frame": s["end_frame"],
+        dec = s.get("review_decision", "not reviewed")
+        out.append({"clip_id": s["clip_id"], "kind": "segment", "use": dec in ("approved", "not reviewed"),
+                    "rel_path": s["parent_rel_path"], "parent_clip_id": s["parent_clip_id"], "segment_id": s["segment_id"],
+                    "start_s": s["padded_start_s"], "end_s": s["padded_end_s"], "start_frame": s["start_frame"], "end_frame": s["end_frame"],
                     "source_type": p.get("source_type"), "session_id": p.get("session_id"), "duplicate_of": None,
-                    "proposed_phrase_id": s["proposed_phrase_id"] or None,
-                    "phrase_id": (a.get("phrase_id") or None) if a and a.get("approved") == "1" else None,
-                    "label_status": "approved" if a and a.get("approved") == "1" else "proposed (needs review)"})
+                    "proposed_phrase_id": s["proposed_phrase_id"] or None, "phrase_id": s.get("phrase_id") or None,
+                    "take": s.get("take"), "label_status": status.get(dec, "proposed (needs review)")})
     return out
 
 
@@ -513,6 +561,7 @@ def run(cfg: dict, args) -> int:
         print("dry run: would segment", ", ".join(r["rel_path"] for r in parents) or "nothing")
         return 0
     phrases = load_phrases(resolve_path(cfg, "phrases_csv"))
+    decisions = load_decisions(cfg)
     meta = run_metadata(cfg, STAGE, ("segments", "audio", "whisper", "trim", "decode"))
     inv = load_inventory(cfg)
     disp = {r["clip_id"]: (r.get("display_width"), r.get("display_height")) for r in inv}
@@ -534,10 +583,12 @@ def run(cfg: dict, args) -> int:
             return transcribe_array(cfg, key, _x[int(ps * _fs):int(pe * _fs)], force=args.force)["text"]
 
         print(f"  {r['rel_path']}: segmenting + per-segment whisper...", flush=True)
-        seg_rows, summ = segment_recording(r, cfg, phrases, tr, lips, env, packet_times(src), transcribe_range=per_segment)
+        pts = packet_times(src)
+        seg_rows, summ = segment_recording(r, cfg, phrases, tr, lips, env, pts, transcribe_range=per_segment)
+        apply_decisions(seg_rows, decisions, cfg, pts)
         rc = cfg["segments"]["review"]
-        for s in seg_rows:
-            dst = resolve_path(cfg, "segments_dir") / "clips" / f"{s['segment_id']}.mp4"
+        for s in seg_rows:   # named by content id: a trimmed segment gets a fresh review clip
+            dst = resolve_path(cfg, "segments_dir") / "clips" / f"{s['segment_id']}_{s['clip_id']}.mp4"
             export_review_clip(src, dst, s["padded_start_s"], s["padded_end_s"], rc)
             s["review_clip"] = dst.relative_to(REPO_ROOT).as_posix()
         summ["seconds_whisper"], summ["whisper_peak_memory_gb"] = tr.get("seconds"), tr.get("peak_memory_gb")
@@ -562,6 +613,8 @@ def run(cfg: dict, args) -> int:
     print(f"segments: {tbl} (+ .csv), {len(all_rows)} rows")
     print(f"review: {page} (save the download as {resolve_path(cfg, 'segment_labels').relative_to(REPO_ROOT).as_posix()}); draft {rv}")
     n_files = int(((clips["kind"] == "file") & clips["use"]).sum())
-    print(f"clips: {ct} ({int(clips['use'].sum())} to use = {n_files} whole files + {int((clips['kind'] == 'segment').sum())} segments)")
+    n_seg = int(((clips["kind"] == "segment") & clips["use"]).sum())
+    print(f"clips: {ct} ({int(clips['use'].sum())} to use = {n_files} whole files + {n_seg} segments; "
+          f"{int((clips['kind'] == 'segment').sum()) - n_seg} segments excluded or awaiting review)")
     print(f"sheets: {len(sheets)}; report: {report}")
     return 0

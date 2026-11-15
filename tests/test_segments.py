@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from preprocessing.config import load_config  # noqa: E402
-from preprocessing.segments import (align_to_order, build_clips, find_utterances, frame_range, lip_episodes,  # noqa: E402
+from preprocessing.segments import (align_to_order, apply_decisions, build_clips, find_utterances, frame_range, lip_episodes,  # noqa: E402
                                     merge_intervals, order_check, overlap_fraction, pad_ranges, propose,
                                     segment_clip_id, segment_recording, split_long, write_review)
 from preprocessing.text_match import norm_ur, similarity  # noqa: E402
@@ -132,49 +132,80 @@ def test_frame_range_and_segment_ids():
     assert a == segment_clip_id("f" * 64, 1.0, 2.0, 12) != segment_clip_id("f" * 64, 1.0, 2.1, 12) and len(a) == 12
 
 
-# ----------------------------------------------------------------------------- clips table and review
+# ----------------------------------------------------------------------------- review decisions, clips table, review page
 def _seg(i, ps, pe, phrase):
     return {"segment_id": f"aaaaaaaaaaaa_s{i:02d}", "clip_id": segment_clip_id("a" * 64, ps, pe, 12), "parent_clip_id": "aaaaaaaaaaaa",
-            "parent_rel_path": "data/raw/Ramz-videos/20261104_184637.mp4", "start_s": ps + 0.25, "end_s": pe - 0.25,
-            "padded_start_s": ps, "padded_end_s": pe, "start_frame": int(ps * 25), "end_frame": int(pe * 25), "transcript": "x",
-            "proposed_phrase_id": phrase, "proposed_roman": "", "confidence": 0.9, "confidence_level": "high",
-            "label_source": "order+text", "whisper_model": "small", "needs_recheck": True, "notes": "", "review_clip": ""}
+            "parent_sha256": "a" * 64, "parent_rel_path": "data/raw/Ramz-videos/20261104_184637.mp4", "start_s": ps + 0.25,
+            "end_s": pe - 0.25, "padded_start_s": ps, "padded_end_s": pe, "duration_s": pe - ps, "start_frame": int(ps * 25),
+            "end_frame": int(pe * 25), "whisper_text": "x", "proposed_phrase_id": phrase, "proposed_roman": "", "confidence": 0.9,
+            "confidence_level": "high", "label_source": "order+text", "whisper_model": "small", "needs_recheck": True, "notes": "",
+            "review_clip": ""}
 
 
-def test_clips_table_replaces_long_parents_with_their_segments(tmp_path):
-    cfg = copy.deepcopy(CFG)
-    cfg["paths"]["segment_labels"] = str(tmp_path / "segment_labels.csv")
-    segs = [_seg(1, 0.0, 2.0, "P01"), _seg(2, 2.0, 4.0, "P02")]
-    with open(tmp_path / "segment_labels.csv", "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["segment_id", "clip_id", "parent_clip_id", "start_s", "end_s", "phrase_id", "approved", "notes"])
-        w.writerow([segs[0]["segment_id"], segs[0]["clip_id"], "aaaaaaaaaaaa", 0, 2, "P01", 1, ""])
+def _decision(seg, decision, phrase="", trim=0.0, reason="test"):
+    return {seg["clip_id"]: {"segment_id": seg["segment_id"], "reviewed_clip_id": seg["clip_id"], "phrase_id": phrase,
+                             "decision": decision, "trim_start_s": str(trim), "reason": reason}}
+
+
+def test_review_decisions_approve_exclude_ask_and_trim():
+    segs = [_seg(1, 0.0, 2.0, "P01"), _seg(2, 2.0, 4.0, "P02"), _seg(3, 4.0, 6.0, "P02"), _seg(4, 6.0, 8.0, ""), _seg(5, 8.0, 10.0, "P03")]
+    reviewed = [s["clip_id"] for s in segs]
+    dec = {**_decision(segs[0], "approved", "P01", trim=0.5), **_decision(segs[1], "approved", "P02"),
+           **_decision(segs[2], "approved", "P02"), **_decision(segs[3], "excluded", reason="not correct"),
+           **_decision(segs[4], "ask", "P03")}
+    apply_decisions(segs, dec, CFG)
+    a, b, c, d, e = segs
+    assert a["padded_start_s"] == 0.5 and a["start_s"] == 0.5 and a["start_frame"] == 12 and a["trim_start_s"] == 0.5
+    assert a["clip_id"] == segment_clip_id("a" * 64, 0.5, 2.0, 12) != reviewed[0] and a["reviewed_clip_id"] == reviewed[0]
+    assert (a["phrase_id"], a["take"]) == ("P01", 1) and (b["take"], c["take"]) == (1, 2)       # two takes of P02
+    assert d["review_decision"] == "excluded" and d["phrase_id"] == "" and d["take"] is None
+    assert e["review_decision"] == "ask" and e["phrase_id"] == ""                                # not labelled until answered
+    assert b["clip_id"] == reviewed[1]                                                            # untrimmed: same id
+    with pytest.raises(ValueError):
+        s = _seg(9, 0.0, 1.0, "P01")
+        apply_decisions([s], _decision(s, "approved", "P01", trim=2.0), CFG)
+
+
+def test_clips_table_replaces_long_parents_with_their_approved_segments():
+    segs = [_seg(1, 0.0, 2.0, "P01"), _seg(2, 2.0, 4.0, "P02"), _seg(3, 4.0, 6.0, "P03")]
+    apply_decisions(segs, {**_decision(segs[0], "approved", "P01"), **_decision(segs[1], "excluded", reason="cut")}, CFG)
     inv = [{"clip_id": "aaaaaaaaaaaa", "rel_path": "x/long.mp4", "duration_s": 79.6, "source_type": "other_phone", "session_id": "s1"},
            {"clip_id": "bbbbbbbbbbbb", "rel_path": "x/a.mp4", "duration_s": 2.5, "source_type": "pixel", "session_id": "s2"},
            {"clip_id": "bbbbbbbbbbbb", "rel_path": "x/copy.mp4", "duration_s": 2.5, "source_type": "pilot", "session_id": "s2",
             "duplicate_of": "bbbbbbbbbbbb"}]
-    clips = build_clips(inv, segs, cfg)
-    used = [c for c in clips if c["use"]]
-    assert [c["kind"] for c in used] == ["file", "segment", "segment"]           # parent and duplicate not used
-    assert next(c for c in clips if c["kind"] == "parent")["use"] is False
-    s1, s2 = [c for c in clips if c["kind"] == "segment"]
-    assert s1["phrase_id"] == "P01" and s1["label_status"] == "approved"
-    assert s2["phrase_id"] is None and s2["label_status"].startswith("proposed") and s2["proposed_phrase_id"] == "P02"
+    clips = build_clips(inv, segs, CFG)
+    assert [c["kind"] for c in clips if c["use"]] == ["file", "segment", "segment"]   # parent, duplicate, excluded not used
+    s1, s2, s3 = [c for c in clips if c["kind"] == "segment"]
+    assert (s1["phrase_id"], s1["label_status"], s1["take"]) == ("P01", "approved", 1)
+    assert s2["use"] is False and s2["label_status"] == "excluded by reviewer"
+    assert s3["phrase_id"] is None and s3["label_status"].startswith("proposed") and s3["proposed_phrase_id"] == "P03"
     assert s1["rel_path"] == "data/raw/Ramz-videos/20261104_184637.mp4" and s1["start_s"] == 0.0
 
 
 def test_review_page_and_csv(tmp_path):
     cfg = copy.deepcopy(CFG)
-    for k, v in [("segments_review_csv", "rv.csv"), ("segments_dir", "seg"), ("segment_labels", "labels.csv")]:
+    for k, v in [("segments_review_csv", "rv.csv"), ("segments_dir", "seg")]:
         cfg["paths"][k] = str(tmp_path / v)
     segs = [_seg(1, 0.0, 2.0, "P01")]
+    apply_decisions(segs, {}, CFG)
     rv, page = write_review(segs, [{"rel_path": "long.mp4", "n_segments": 1, "missing": ["P02"]}], PHRASES, cfg)
     text = page.read_text(encoding="utf-8")
-    assert "segment_labels.csv" in text and "aaaaaaaaaaaa_s01" in text and "clips/${r.segment_id}.mp4" in text
-    assert "P02" in text and "re-checked with large-v3" in text
+    assert "segment_labels.csv" in text and "aaaaaaaaaaaa_s01" in text and 'src="${r.src}"' in text
+    assert "P02" in text and "re-checked with large-v3" in text and "official text from phrases.csv" in text
     with open(rv, newline="", encoding="utf-8") as f:
         row = next(csv.DictReader(f))
-    assert row["proposed_phrase_id"] == "P01" and row["approved"] == ""
+    assert row["proposed_phrase_id"] == "P01" and row["review_decision"] == "not reviewed" and row["phrase_id"] == ""
+
+
+def test_committed_review_decisions_cover_every_reviewed_segment():
+    labels = list(csv.DictReader(open(ROOT / "data" / "metadata" / "segment_labels.csv", encoding="utf-8-sig")))
+    decisions = list(csv.DictReader(open(ROOT / "data" / "metadata" / "segment_label_decisions.csv", encoding="utf-8")))
+    assert [d["segment_id"] for d in decisions] == [r["segment_id"] for r in labels]
+    assert [d["reviewed_clip_id"] for d in decisions] == [r["clip_id"] for r in labels]
+    for d in decisions:
+        assert d["decision"] in ("approved", "excluded", "ask") and d["reason"]
+        assert (d["phrase_id"] != "") == (d["decision"] != "excluded")
+        assert float(d["trim_start_s"]) >= 0
 
 
 def test_whisper_model_choice_by_memory():

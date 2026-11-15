@@ -28,14 +28,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ingest  # noqa: E402
 
-_MAP = str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک", "ۓ": "ے", "ہ": "ہ", "ۃ": "ہ", "ٰ": "", "ء": "", "ؤ": "و", "أ": "ا", "إ": "ا", "آ": "ا"})
-
-
-def norm_ur(s):
-    """Normalise Urdu text for fuzzy matching: drop diacritics/punctuation/spaces, unify letter variants."""
-    s = unicodedata.normalize("NFKC", s)
-    s = "".join(c for c in s if not unicodedata.category(c).startswith(("M", "P", "S", "Z", "C")))
-    return s.translate(_MAP).replace("ھ", "").replace("ہ", "ہ")
+try:   # one matching tolerance for old and new code; no Urdu letters typed here (hard rule 15)
+    from preprocessing.text_match import norm_ur  # noqa: E402,F401
+except ImportError:   # run without the package installed
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from preprocessing.text_match import norm_ur  # noqa: E402,F401
 
 
 def score_matrix(texts, phrases_ur):
@@ -108,7 +105,7 @@ def main():
     ap.add_argument("--phrases", required=True)
     ap.add_argument("--script-only", action="store_true", help="only phrases with in_30_phrase_script=1")
     ap.add_argument("--model", default="small", help="whisper model: small (default), medium (slower, better)")
-    ap.add_argument("--out", default="data/metadata/labels_auto.csv")
+    ap.add_argument("--out", default="data/interim/transcripts/labels_auto.csv")   # Whisper drafts never go to data/metadata/
     ap.add_argument("--review-dir", default="data/processed/review")
     ap.add_argument("--first-speaker", type=int, default=1)
     ap.add_argument("--min-score", type=float, default=0.75, help="flag clips whose best match is below this")

@@ -31,7 +31,9 @@ paths:
   transcripts_dir: data/interim/transcripts           # Whisper output per clip and model (local only)
   segments_table: data/manifests/segments.parquet     # Stage 2b table (+ .csv): frame/time ranges into the originals
   segments_review_csv: data/manifests/segments_review.csv   # Stage 2b draft labels for review
-  segment_labels: data/metadata/segment_labels.csv    # COMMITTED: segment labels approved by Mahnoor
+  segment_labels: data/metadata/segment_labels.csv    # COMMITTED: Mahnoor's review download, kept exactly as saved
+  segment_decisions: data/metadata/segment_label_decisions.csv   # COMMITTED: that review interpreted per segment (approved/excluded/ask, trims)
+  phrases_lock: data/metadata/phrases_urdu.lock.json  # COMMITTED: hash of the approved official Urdu text (hard rule 15)
   clips_table: data/manifests/clips.parquet           # every clip for later stages: whole files + segments
   whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
 

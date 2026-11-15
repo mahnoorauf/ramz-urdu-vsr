@@ -1,0 +1,9 @@
+{
+  "sha256": "8677374f8b0473d71538a068e075e157cbb5b6269897866837b0d47401d18549",
+  "phrases": 40,
+  "status": "approved",
+  "approved_by": "Mahnoor",
+  "date": "2026-11-15",
+  "note": "spellings approved by Mahnoor",
+  "how_to_change": "edit phrases.csv only after Mahnoor approves; then `ramz phrases --approve` and commit both files"
+}
