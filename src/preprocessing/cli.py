@@ -216,6 +216,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"audio: {e}", file=sys.stderr)
             return 1
 
+    if args.stage == "landmarks":
+        from .landmarks import run as run_landmarks
+        try:
+            return run_landmarks(cfg, args)
+        except FileNotFoundError as e:
+            print(f"landmarks: {e}", file=sys.stderr)
+            return 1
+
     if args.stage == "label":
         from .labels_pages import run as run_label
         try:

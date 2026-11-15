@@ -48,7 +48,11 @@ paths:
   lexicon_lock: data/metadata/lexicon.lock.json       # COMMITTED after Mahnoor approves the phonemes
   encodings_dir: data/metadata/encodings              # COMMITTED: classes, vocabularies, phrase encodings (content-hashed)
   ctc_check: data/manifests/ctc_check.csv             # per clip: frames in the lip window vs CTC label length
-  encodings_report_tracked: docs/STAGE3_ENCODINGS_REPORT.md   # COMMITTED copy of reports/labels/ENCODINGS.md   # COMMITTED copy of reports/labels/REPORT.md (no media in it)
+  encodings_report_tracked: docs/STAGE3_ENCODINGS_REPORT.md   # COMMITTED copy of reports/labels/ENCODINGS.md
+  landmarks_dir: data/interim/landmarks               # Stage 4: <clip_id>.npz + .json per clip (face geometry!)
+  manifest_landmarks: data/manifests/manifest_landmarks.parquet   # Stage 4 per-clip stats (+ .csv)
+  landmarks_reports: reports/landmarks                # Stage 4 overlays, contact sheet, REPORT.md (faces!)
+  landmarks_report_tracked: docs/STAGE4_LANDMARKS_REPORT.md   # COMMITTED copy of reports/landmarks/REPORT.md (no media in it)
   whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
 
 ingest:                                  # Stage 1
@@ -181,12 +185,27 @@ segments:                                # Stage 2b (long recordings -> one segm
   sheet: {rows_per_page: 10, thumb_h: 120}
 
 landmarks:                               # Stage 4
-  max_gap_frames: 5
-  num_faces: 2                           # detect up to 2, then pick the largest face whose mouth moves
+  max_gap_frames: 5                      # gaps up to this many frames are interpolated (marked); longer ones stay missing
+  num_faces: 2                           # pass 1 looks for up to 2 faces: the largest (or the one nearest the tracked face) is kept
   min_detection_confidence: 0.5
   min_tracking_confidence: 0.5
   output_blendshapes: true
   output_head_pose: true
+  keyframe_interval: 5                   # pass 1 (face search on the downscaled frame) every N frames; tracked in between
+  crop_scale: 1.8                        # pass 2 crop = this x the face box (square), cut from the FULL-resolution frame
+  crop_px: 384                           # the crop is resized to this before the landmarker
+  jump_max_iod: 0.35                     # a one-frame jump of the mean landmark larger than this x inter-ocular distance is rejected
+  overlay: {frames: 4, height: 360, mouth_px: 180}
+
+landmarks_report:                        # Stage 4 report only (NOT in the landmarks cache hash: changing it never re-runs clips)
+  sheet_clips: 16                        # contact sheet: hard cases (WhatsApp, 11-10 room, pilot, beards, readers) + most flagged
+  rows_per_page: 4
+  row_height: 560                        # px per clip row on the contact sheet
+  flags:                                 # Stage 4 flags for Stage 6 QC: a flag NEVER fails or drops a clip (set from data, see REPORT.md)
+    pitch_down_deg: 20                   # absolute pitch p90 above this = head tipped down (positive = down). Pitch is relative to the CAMERA
+    pitch_down_rel_deg: 8                # pitch p90 above the SPEAKER'S OWN median (removes camera height); > p99 of the 2026-11 data
+    eye_down_rel: 0.12                   # median eyeLookDown above the speaker's own median (reading from a sheet); top ~2.5%
+    min_aperture_range: 0.05             # lip-opening range (p90-p10 of inner gap / mouth width) below this = lips barely move
 
 smoothing:                               # Stage 5; choose by measured jitter
   method: savgol                         # savgol | one_euro
