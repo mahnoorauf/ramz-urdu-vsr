@@ -17,6 +17,12 @@ from .config import resolve_path
 
 
 # ----------------------------------------------------------------------------- problem flags
+def row_key(row: dict) -> str:
+    """Key of one inventory row (one FILE). Not clip_id: byte-identical copies share a clip_id but are
+    separate files with their own flags (only the copy is a duplicate)."""
+    return row.get("rel_path") or row["filename"]
+
+
 def clip_flags(row: dict, cfg: dict, sharp_cut: Optional[float]) -> list[str]:
     """Concrete, human-readable reasons to look at a clip. Thresholds are placeholders (inspection_flags,
     quality); Stage 6 sets the real QC thresholds from the distributions."""
@@ -125,7 +131,7 @@ def render_sheets(rows: list[dict], cfg: dict, flags: dict[str, list[str]]) -> l
             for ci, r in enumerate(page):
                 gy, gx = divmod(ci, cols)
                 x, y = gx * (strip_w + 8), head + gy * (th + lh)
-                bad = bool(flags.get(r["clip_id"]))
+                bad = bool(flags.get(row_key(r)))
                 color = (0, 0, 200) if bad else (0, 110, 0)
                 l1 = f"{r['clip_id']}  {r['filename'][:34]}"
                 l2 = (f"{r.get('display_width')}x{r.get('display_height')} rot{r.get('rotation')} "
@@ -181,16 +187,21 @@ def _uniq(vals) -> str:
     return ", ".join(f"{k} ({n})" for k, n in c.most_common())
 
 
-def missing_pilot_clips(cfg: dict, raw_sha: set[str]) -> list[dict]:
-    """Clips listed in the legacy pilot manifest whose sha256 is not among the current raw files."""
+def pilot_clips(cfg: dict) -> list[dict]:
+    """The clips listed in the legacy 2026-11-08 pilot manifest (file, pilot label, sha256)."""
     meta = resolve_path(cfg, "metadata_dir")
     for name in ("manifest.csv", "legacy/manifest.csv"):
         p = meta / name
         if p.is_file():
             with p.open(newline="", encoding="utf-8-sig") as f:
                 return [{"file": r["file"], "label": r.get("clip_id"), "sha256": r.get("sha256", "")}
-                        for r in csv.DictReader(f) if r.get("sha256") and r["sha256"] not in raw_sha]
+                        for r in csv.DictReader(f) if r.get("sha256")]
     return []
+
+
+def missing_pilot_clips(cfg: dict, raw_sha: set[str]) -> list[dict]:
+    """Clips listed in the legacy pilot manifest whose sha256 is not among the current raw files."""
+    return [m for m in pilot_clips(cfg) if m["sha256"] not in raw_sha]
 
 
 def write_report(rows: list[dict], cfg: dict, flags: dict[str, list[str]], others: list[str], sheets: list[Path],
@@ -217,7 +228,7 @@ def write_report(rows: list[dict], cfg: dict, flags: dict[str, list[str]], other
                        [["**all**", len(rows), len(ok), sum(r["status"] == "failed" for r in rows),
                          sum(r["status"] == "pending" for r in rows), round(sum(r["size_bytes"] for r in rows) / 2**20, 1)]]))
     unmatched = [r["filename"] for r in rows if not r.get("name_matched")]
-    dups = [(r["filename"], r["duplicate_of"]) for r in rows if r.get("duplicate_of")]
+    dups = [(r.get("rel_path") or r["filename"], r["duplicate_of"]) for r in rows if r.get("duplicate_of")]
     L += ["", f"- Filenames fitting no known pattern: {len(unmatched)}" + (": " + ", ".join(unmatched) if unmatched else ""),
           f"- Non-video files in the raw folder: {len(others)}" + (": " + ", ".join(others) if others else ""),
           f"- Duplicate files (same sha256): {len(dups)}" + ("".join(f"\n  - {a} = {b}" for a, b in dups) if dups else ""),
@@ -263,25 +274,30 @@ def write_report(rows: list[dict], cfg: dict, flags: dict[str, list[str]], other
                       _rng([r.get("mouth_width_px") for r in gok], "{:.0f}"),
                       _rng([r.get("yaw_abs_max") for r in gok], "{:.0f}"),
                       _rng([r.get("brightness_face") for r in gok], "{:.0f}"),
-                      sum(bool(flags.get(r["clip_id"])) for r in gok)])
+                      sum(bool(flags.get(row_key(r))) for r in gok)])
     L.append(_md_table(["session", "source", "clips", "inspected", "first", "last", "speaker",
                         "mouth px", "|yaw| max", "face brightness", "clips with flags"], srows))
 
     L += ["", "## 4. Problem clips", "",
           "Every reason is measured on the sample frames; thresholds are placeholders until Stage 6. "
           "Format notes (VFR, WhatsApp) are informational, not defects.", ""]
-    prows = [[r["clip_id"], r["filename"], r["session_id"], "; ".join(flags[r["clip_id"]])]
-             for r in rows if flags.get(r["clip_id"])]
+    prows = [[r["clip_id"], r["filename"], r["session_id"], "; ".join(flags[row_key(r)])]
+             for r in rows if flags.get(row_key(r))]
     L.append(_md_table(["clip_id", "filename", "session", "reasons"], prows) if prows else "_No flagged clips._")
 
-    L += ["", "## 5. The missing pilot clips", ""]
+    L += ["", "## 5. The pilot clips (2026-11-08)", ""]
     miss = missing_pilot_clips(cfg, {r["sha256"] for r in rows})
     if miss:
-        L.append(f"{len(miss)} clip(s) from the 2026-11-08 pilot (`data/metadata/legacy/manifest.csv`) are not in the raw folder "
-                 "(their sha256 matches no current file). Mahnoor is looking for them; not blocking.")
+        L.append(f"{len(miss)} clip(s) from the 2026-11-08 pilot (`data/metadata/legacy/manifest.csv`) are not in any raw folder "
+                 "(their sha256 matches no current file).")
         L += [""] + [f"- {m['file']} (pilot label {m['label']}, sha256 {m['sha256'][:12]})" for m in miss]
     else:
-        L.append("All pilot clips are present.")
+        where: dict[str, list[str]] = {}
+        for r in rows:
+            where.setdefault(r["sha256"], []).append(r.get("rel_path") or r["filename"])
+        L.append("Every pilot clip in `data/metadata/legacy/manifest.csv` is present (matched by sha256):")
+        L += [""] + [f"- {m['file']} (pilot label {m['label']}): {', '.join(f'`{p}`' for p in sorted(where.get(m['sha256'], [])))}"
+                     for m in pilot_clips(cfg)]
 
     L += ["", "## 6. Contact sheets", ""] + [f"- `{p.relative_to(out).as_posix()}`" for p in sheets]
 

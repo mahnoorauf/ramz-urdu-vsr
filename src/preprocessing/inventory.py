@@ -1,6 +1,7 @@
 """Stage 1: inspect and ingest every raw video (no labels needed).
 
-For each file in paths.raw_dir (READ-ONLY, never modified):
+For each file in paths.raw_dir and paths.raw_extra_dirs (READ-ONLY, never modified):
+  - the tracked raw manifest (data/metadata/raw_manifest.csv, see raw_manifest.py) is rewritten first
   - sha256, clip_id, duplicate detection
   - source_type + capture time from the filename (pixel / whatsapp / other_phone / other)
   - ffprobe: container, codecs, sizes, rotation, SAR, fps (nominal, average, measured), VFR,
@@ -27,7 +28,7 @@ from typing import Any, Optional
 
 import numpy as np
 
-from .config import config_hash, resolve_path
+from .config import REPO_ROOT, config_hash, resolve_path
 from .runinfo import is_current, run_metadata, write_sidecar
 from .tools import find_tool
 
@@ -395,8 +396,9 @@ def build_rows(items: list[dict], cfg: dict) -> list[dict]:
     rows = []
     for it in items:
         rec_path, _ = record_paths(cfg, it["clip_id"], len(cfg["ingest"]["inspection_frames"]))
-        base = {k: it.get(k) for k in ("clip_id", "filename", "sha256", "size_bytes", "source_type", "name_matched",
-                                       "capture_time", "capture_date", "session_id", "gap_to_prev_s", "duplicate_of")}
+        base = {k: it.get(k) for k in ("clip_id", "filename", "rel_path", "sha256", "size_bytes", "source_type",
+                                       "name_type", "name_matched", "capture_time", "capture_date", "session_id",
+                                       "gap_to_prev_s", "duplicate_of")}
         base["speaker_id"] = None  # assigned in Stage 3 from the recording sheet, never guessed
         base["capture_time"] = it["capture_time"].isoformat(timespec="milliseconds") if it.get("capture_time") else None
         if rec_path.is_file():
@@ -408,16 +410,42 @@ def build_rows(items: list[dict], cfg: dict) -> list[dict]:
     return rows
 
 
+def raw_sources(cfg: dict) -> list[tuple[Optional[str], Path]]:
+    """(forced source_type or None, folder) for every READ-ONLY raw folder: paths.raw_dir first (source type
+    from the filename), then each entry of paths.raw_extra_dirs, whose files all get that entry's source type
+    (e.g. pilot)."""
+    out: list[tuple[Optional[str], Path]] = [(None, resolve_path(cfg, "raw_dir"))]
+    for source, folder in (cfg["paths"].get("raw_extra_dirs") or {}).items():
+        p = Path(folder)
+        out.append((source, p if p.is_absolute() else REPO_ROOT / p))
+    return out
+
+
+def _rel(p: Path) -> str:
+    try:
+        return p.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return p.resolve().as_posix()
+
+
 def discover(cfg: dict) -> tuple[list[dict], list[str]]:
-    """All raw videos (sorted by capture time, then name) and the names of non-video files."""
-    raw = resolve_path(cfg, "raw_dir")
-    if not raw.is_dir():
-        raise FileNotFoundError(f"raw folder not found: {raw}")
+    """All raw videos in every raw folder (sorted by capture time, then name, main folder first) and the
+    relative paths of non-video files. A missing extra folder is reported, not fatal; a missing raw_dir is."""
     exts = {e.lower() for e in cfg["ingest"]["video_extensions"]}
-    videos, others = [], []
-    for p in sorted(raw.iterdir()):
-        if p.is_file():
-            (videos if p.suffix.lower() in exts else others).append(p)
+    videos: list[tuple[int, Optional[str], Path]] = []
+    others: list[str] = []
+    for rank, (forced, folder) in enumerate(raw_sources(cfg)):
+        if not folder.is_dir():
+            if rank == 0:
+                raise FileNotFoundError(f"raw folder not found: {folder}")
+            print(f"[ingest] WARNING: raw folder for source '{forced}' not found: {folder}")
+            continue
+        for p in sorted(folder.iterdir()):
+            if p.is_file():
+                if p.suffix.lower() in exts:
+                    videos.append((rank, forced, p))
+                else:
+                    others.append(_rel(p))
     cache_path = resolve_path(cfg, "inspection_cache") / "sha256_cache.json"
     try:
         cache = json.loads(cache_path.read_text(encoding="utf-8"))
@@ -425,19 +453,27 @@ def discover(cfg: dict) -> tuple[list[dict], list[str]]:
         cache = {}
     n = cfg["ingest"]["clip_id_hex_chars"]
     items = []
-    for p in videos:
+    for rank, forced, p in videos:
         st = p.stat()
-        key = f"{p.name}|{st.st_size}|{st.st_mtime_ns}"
+        rel = _rel(p)
+        key = f"{rel}|{st.st_size}|{st.st_mtime_ns}"
         digest = cache.get(key) or sha256_file(p)
         cache[key] = digest
-        items.append({"path": str(p), "filename": p.name, "size_bytes": st.st_size, "sha256": digest,
-                      "clip_id": digest[:n], **parse_filename(p.name, cfg["ingest"]["source_patterns"])})
+        parsed = parse_filename(p.name, cfg["ingest"]["source_patterns"])
+        parsed["name_type"] = parsed["source_type"]          # what the filename looks like (pixel, whatsapp, ...)
+        if forced:
+            parsed["source_type"] = forced                   # where the file comes from (e.g. pilot)
+        items.append({"path": str(p), "rel_path": rel, "filename": p.name, "size_bytes": st.st_size,
+                      "sha256": digest, "clip_id": digest[:n], "_rank": rank, **parsed})
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     cache_path.write_text(json.dumps(cache, indent=0), encoding="utf-8")
-    items.sort(key=lambda it: (it["capture_time"] or datetime.max, it["capture_date"] or "9999", it["filename"]))
-    mark_duplicates(items)
+    items.sort(key=lambda it: (it["capture_time"] or datetime.max, it["capture_date"] or "9999", it["filename"],
+                               it["_rank"], it["rel_path"]))
+    mark_duplicates(items)   # so a copy in raw_dir is the original and the extra-folder copy the duplicate
     assign_sessions(items, cfg["sessions"]["session_gap_s"])
-    return items, [p.name for p in others]
+    for it in items:
+        del it["_rank"]
+    return items, others
 
 
 def write_inventory(rows: list[dict], cfg: dict) -> tuple[Path, Path]:
@@ -453,10 +489,21 @@ def write_inventory(rows: list[dict], cfg: dict) -> tuple[Path, Path]:
 def run(cfg: dict, args) -> int:
     """`ramz ingest`: inspect (cached per clip), then always rebuild inventory, sheets and REPORT.md."""
     from .failures import read_failures
-    from .inspection_report import clip_flags, render_sheets, sharpness_cut, write_report
+    from .inspection_report import clip_flags, render_sheets, row_key, sharpness_cut, write_report
+    from .raw_manifest import format_diff, is_identical, write_raw_manifest
     from .runner import run_stage
 
     items, others = discover(cfg)
+    if not args.dry_run:
+        # the tracked record of which raw files exist; any change to the raw folders shows up as a git diff
+        mpath, mdiff = write_raw_manifest(items, cfg)
+        if mdiff is None:
+            print(f"raw manifest: {mpath} written ({len(items)} files, first time)")
+        elif is_identical(mdiff):
+            print(f"raw manifest: {mpath} unchanged ({len(items)} files)")
+        else:
+            print(f"raw manifest: {mpath} CHANGED since the last run (raw data is add-only; explain this in the commit):")
+            print(format_diff(mdiff, "now", "previous manifest"))
     expected = config_hash(cfg, HASH_SECTIONS)
     model = ensure_face_model(cfg)
     meta = run_metadata(cfg, STAGE, HASH_SECTIONS)
@@ -471,8 +518,10 @@ def run(cfg: dict, args) -> int:
 
     failures_csv = resolve_path(cfg, "failures_csv")
     workers = args.workers or cfg["runtime"]["workers"]
-    print(f"[ingest] {len(items)} videos in {resolve_path(cfg, 'raw_dir')}, {len(others)} other files; "
-          f"config hash {expected}; workers {workers}")
+    from collections import Counter
+    per_source = ", ".join(f"{k} {v}" for k, v in sorted(Counter(it["source_type"] for it in items).items()))
+    print(f"[ingest] {len(items)} videos ({per_source}) in {', '.join(_rel(f) for _, f in raw_sources(cfg))}, "
+          f"{len(others)} other files; config hash {expected}; workers {workers}")
     summary = run_stage(STAGE, work, inspect_clip, is_done=done, clip_ids=args.clip_id, limit=args.limit,
                         force=args.force, workers=workers, dry_run=args.dry_run, failures_csv=failures_csv,
                         config_hash=expected, git_commit=meta["git_commit"],
@@ -494,9 +543,9 @@ def run(cfg: dict, args) -> int:
         if it.get("error"):
             r["error"] = it["error"]
     cut = sharpness_cut(rows, cfg)
-    flags = {r["clip_id"]: clip_flags(r, cfg, cut) for r in rows if r["status"] != "pending"}
+    flags = {row_key(r): clip_flags(r, cfg, cut) for r in rows if r["status"] != "pending"}
     for r in rows:
-        r["inspection_flags"] = "; ".join(flags.get(r["clip_id"], []))
+        r["inspection_flags"] = "; ".join(flags.get(row_key(r), []))
     pq, cv = write_inventory(rows, cfg)
     sheets = render_sheets(rows, cfg, flags)
     limited = bool(args.limit is not None or args.clip_id) or any(r["status"] == "pending" for r in rows)

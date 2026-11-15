@@ -101,8 +101,9 @@ def tmp_project(tmp_path):
     for key, sub in [("raw_dir", "raw"), ("metadata_dir", "meta"), ("manifests_dir", "manifests"),
                      ("failures_csv", "manifests/failures.csv"), ("inventory_parquet", "interim/inventory.parquet"),
                      ("inventory_csv", "interim/inventory.csv"), ("inspection_cache", "interim/inspection"),
-                     ("inspection_reports", "reports/inspection")]:
+                     ("inspection_reports", "reports/inspection"), ("raw_manifest", "meta/raw_manifest.csv")]:
         cfg["paths"][key] = str(tmp_path / sub)
+    cfg["paths"]["raw_extra_dirs"] = {}          # never pick up the real pilot folder
     cfg["paths"]["face_model"] = str(model)
     path = tmp_path / "pipeline.yaml"
     path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
@@ -126,6 +127,7 @@ def test_ingest_end_to_end_logs_bad_files_and_never_crashes(tmp_project):
     dup = df[df.filename == "PXL_20261106_132140000.TS.mp4"].iloc[0]
     orig = df[df.filename == "PXL_20261106_132131000.TS.mp4"].iloc[0]
     assert dup.duplicate_of == orig.clip_id == dup.clip_id
+    assert "duplicate of" in dup.inspection_flags and "duplicate of" not in orig.inspection_flags  # flags per file
     assert (tmp / "interim" / "inventory.csv").is_file()
     broken = df[df.filename == "broken_clip.mp4"].iloc[0]
     assert broken.status == "failed" and broken.source_type == "other" and "ProbeError" in broken.error
@@ -140,6 +142,8 @@ def test_ingest_end_to_end_logs_bad_files_and_never_crashes(tmp_project):
 
     report = (tmp / "reports" / "inspection" / "REPORT.md").read_text(encoding="utf-8")
     assert "readme.txt" in report and "broken_clip.mp4" in report
+    manifest = pd.read_csv(tmp / "meta" / "raw_manifest.csv")
+    assert len(manifest) == 5 and set(manifest.sha256) == set(df.sha256)   # every video, broken ones too
     assert len(list((tmp / "reports" / "inspection" / "sheets").glob("*.png"))) >= 2
 
     assert run(cfg, _args()) == 3                       # second run: cached clips skipped, broken one retried

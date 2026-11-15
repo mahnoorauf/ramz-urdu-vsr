@@ -26,6 +26,7 @@ import platform
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import Optional, Sequence
 
 from . import __version__
@@ -75,6 +76,14 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("step", choices=LABEL_STEPS, help="labelling step (run in this order)")
         elif name == "prepare":
             p.add_argument("video", help="path of the video to prepare")
+    # tools (not pipeline stages)
+    p = sub.add_parser("compare-manifest", help="tool: compare the raw manifest with another file list by sha256",
+                       description="Compare data/metadata/raw_manifest.csv (or --ours) with another machine's "
+                                   "inventory.csv or raw_manifest.csv by content hash; lists missing, extra and "
+                                   "renamed files. Exit 0 = identical, 4 = different, 1 = unreadable input.")
+    p.add_argument("other", help="the other file list (inventory.csv or raw_manifest.csv)")
+    p.add_argument("--ours", default=None, help="our file list (default: paths.raw_manifest)")
+    p.add_argument("--config", default=None, help="pipeline config (default: configs/pipeline.yaml)")
     return ap
 
 
@@ -114,6 +123,10 @@ def env_report(cfg: dict) -> dict:
     raw = resolve_path(cfg, "raw_dir")
     exts = {e.lower() for e in cfg["ingest"]["video_extensions"]}
     n_videos = sum(1 for p in raw.iterdir() if p.suffix.lower() in exts) if raw.is_dir() else None
+    extra = {}
+    for source, folder in (cfg["paths"].get("raw_extra_dirs") or {}).items():
+        f = Path(folder) if Path(folder).is_absolute() else REPO_ROOT / folder
+        extra[source] = sum(1 for p in f.iterdir() if p.suffix.lower() in exts) if f.is_dir() else None
     disk = shutil.disk_usage(REPO_ROOT)
     g = git_commit()
     return {
@@ -134,6 +147,7 @@ def env_report(cfg: dict) -> dict:
         "config_hash": config_hash(cfg),
         "raw_dir": str(raw),
         "raw_videos": n_videos,
+        "raw_extra_videos": ", ".join(f"{k}={v if v is not None else 'MISSING'}" for k, v in extra.items()) or "none",
     }
 
 
@@ -158,9 +172,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except ConfigError as e:
         print(f"config error: {e}", file=sys.stderr)
         return 1
-    if args.workers is not None and args.workers < 1:
+    if getattr(args, "workers", None) is not None and args.workers < 1:
         print("--workers must be >= 1", file=sys.stderr)
         return 1
+
+    if args.stage == "compare-manifest":
+        from .raw_manifest import run_compare
+        return run_compare(cfg, args.other, args.ours)
 
     if args.stage == "env":
         rep = env_report(cfg)

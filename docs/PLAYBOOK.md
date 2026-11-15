@@ -135,12 +135,15 @@ Do Stage 10 from CLAUDE.md: golden set tests, the Streamlit review app, dataset 
 
 ## Recording guide for the team (send after Stage 1)
 Claude Code's Stage 1 report will add specifics. Baseline:
-- Phone in landscape (or all portrait, but the same for everyone), at mouth height, 50-70 cm away, on a stand.
+- Phone in portrait for everyone (139 of 141 clips already are), at mouth height, 40-60 cm away, on a stand.
+- Hold or tape the phrase list at camera height, right next to the lens (in the long recordings the speaker looks down to read between phrases, which tilts the head).
+- Never delete, rename or overwrite files on Drive: the dataset is add-only. If a take is bad, note it on the sheet and upload the retake next to it.
 - Face fully in frame, looking at the camera; no hand, mic, hair or mask near the mouth.
 - Even light on the face (face a window or lamp; no strong light behind).
 - One second of closed mouth before and after each phrase.
 - One phrase per clip, in sheet order; if you make a mistake, re-record and note it.
-- Upload the original file to Drive (never via WhatsApp, which compresses it).
+- Upload the original file to Drive from the phone's gallery or by USB, never via WhatsApp (720p, 10x lower bitrate, irregular frame rate).
+- Each person in their own session; write the anonymous person ID, phrase ID and take for every clip on the sheet while recording.
 - More repetitions per phrase help results more than anything else (aim for 3-5 per speaker).
 
 ## Things only you can provide
