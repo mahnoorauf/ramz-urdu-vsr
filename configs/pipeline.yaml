@@ -57,6 +57,10 @@ paths:
   views_reports: reports/views                        # Stage 5 contact sheets, trim plots, REPORT.md (faces!)
   views_report_tracked: docs/STAGE5_VIEWS_REPORT.md  # COMMITTED copy of reports/views/REPORT.md (no media in it)
   view_preroll_csv: data/metadata/view_preroll.csv   # COMMITTED: segments Mahnoor approved for a lip-onset pre-roll + the measured frames
+  qc_metrics: data/manifests/qc_metrics.parquet      # Stage 6 per-clip metrics (+ .csv)
+  qc_status: data/manifests/qc.parquet              # Stage 6 pass / warn / fail, written ONLY after approval (qc.approved)
+  qc_reports: reports/qc                            # Stage 6 plots, galleries, PROPOSAL.md (faces!)
+  qc_proposal_tracked: docs/STAGE6_QC_PROPOSAL.md  # COMMITTED copy of reports/qc/PROPOSAL.md (no media in it)
   whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
 
 ingest:                                  # Stage 1
@@ -267,6 +271,26 @@ quality:                                 # Stages 1, 5, 6, 9 (thresholds are pla
   min_mouth_px: 40
   max_yaw_deg: 30
   min_lead_in_s: 0.5
+
+qc:                                      # Stage 6: flag, never delete. NOTHING is applied while approved is false.
+  approved: false                        # set true (and approved_by / approved_on) only after Mahnoor approves the thresholds
+  approved_by: ""
+  approved_on: ""
+  gallery_n: 24                          # worst clips shown per metric
+  warn_penalty: 0.25                     # quality_score = 1 - 0.25 per warn reason (min 0.25); fail -> 0
+  thresholds:                            # PROPOSED (reasons in reports/qc/PROPOSAL.md); metric: {warn_below/above, fail_below/above}
+    face_found: {fail_below: 0.9}                       # landmarks in < 90% of frames: the crop cannot follow the mouth
+    longest_gap: {warn_above: 5}                        # = landmarks.max_gap_frames: a gap that was not interpolated
+    effective_mouth_px: {warn_below: 53, fail_below: 25}   # < 53: the 112 px mouth crop is upsampled; < 25: lip detail gone
+    yaw_abs_max: {warn_above: 20, fail_above: 30}       # 30 = quality.max_yaw_deg (side view)
+    yaw_rel_p90: {warn_above: 10}                       # turned away from the speaker's own usual pose
+    pitch_down_rel_p90: {warn_above: 15}                # clearly looking down vs the speaker's own pose (mouth foreshortened)
+    lip_motion_score: {warn_below: 0.65}                # lips move much less than other speakers on this phrase; NEVER fail
+    sharpness_rel: {warn_below: 0.75, fail_below: 0.5}  # blurrier than this speaker's own clips (per-speaker: D011, D016)
+    occluded_frac: {warn_above: 0.0, fail_above: 0.2}   # lip-contour jumps inside the trim
+    trim_rel: {warn_below: 0.6, warn_above: 1.8}        # trim much shorter / longer than the same phrase's median
+    brightness: {warn_below: 40, warn_above: 220}
+    exposure_clip_frac: {warn_above: 0.05}
 
 splits:                                  # Stage 7
   min_train_reps: 3

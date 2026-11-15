@@ -232,6 +232,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"views: {e}", file=sys.stderr)
             return 1
 
+    if args.stage == "qc":
+        from .qc import run as run_qc
+        try:
+            return run_qc(cfg, args)
+        except FileNotFoundError as e:
+            print(f"qc: {e}", file=sys.stderr)
+            return 1
+
     if args.stage == "label":
         from .labels_pages import run as run_label
         try:

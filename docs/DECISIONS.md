@@ -311,3 +311,16 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
 - **Measured:** P15 1 frame, P17 2 frames, P23 1 frame. Decoding from the earlier start gives byte-identical frames for the overlapping part, checked for k = 1, 3, 5.
 - **Note:** `trim.preroll_max_frames` sits in the hashed `trim` section, so adding it re-ran all 188 views once (2026-11-16). The other 185 trims are identical to the committed Stage 5 report, row by row.
 - **Say it:** "For three phrases where the speaker's lips started moving a frame or two before the segment we cut, the mouth crop starts a little earlier; the labels did not change."
+
+## D034. Stage 6 QC: per-clip metrics inside the trim, normalised per speaker and per phrase (PROPOSAL, awaiting approval)
+- **Proposed:** `ramz qc` measures every clip inside its trim on the aligned crops.
+  - **Normalised per speaker:** blur (sharpness of the aligned mouth crop, relative to the speaker's median, because texture differs by face: D011, D016) and head pose (relative to the speaker's median, because camera height shifts whole sessions).
+  - **Normalised per phrase:** lip motion, computed as the mean of vertical opening and width change, each relative to the median of the same phrase across speakers. Rounded vowels narrow the lips instead of opening them, and a measure over the whole clip hides short openings (S07 P12: 0.048 over the whole clip, normal inside the trim).
+- **Proposed thresholds:** in `qc.thresholds`, with reasons in `docs/STAGE6_QC_PROPOSAL.md`.
+  - **Result:** 178 pass, 10 warn, 0 fail.
+  - **The 10 warns:** 8 low lip motion (S07 x3, S05 x2, S06, S02, S09 P29) and 2 blur (S08 P28, S13 P21 WhatsApp).
+  - **Never a fail:** low lip motion is a warn only, because it is a real property of the speaker or take and part of the research question.
+  - **Guards for new data and the demo:** the other thresholds (mouth size, pose, occlusion, light, trim length) flag nothing in today's data.
+- **Status:** `qc.approved: false`, so no status is written. After approval, `ramz qc` writes `data/manifests/qc.parquet`: status, quality_score (1 - 0.25 per warn, minimum 0.25; fail = 0) and reasons. A fail only keeps a clip out of training (Stage 7); nothing is deleted.
+- **Say it:** "We measured image quality and lip movement for every clip against the same speaker and the same phrase, and flagged clips for attention instead of throwing any away."
+
