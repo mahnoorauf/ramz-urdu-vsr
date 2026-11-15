@@ -76,6 +76,9 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("--json", action="store_true", help="print the report as JSON")
         elif name == "label":
             p.add_argument("step", choices=LABEL_STEPS, help="labelling step (run in this order)")
+            p.add_argument("--approve-phonemes", action="store_true",
+                           help="encode: mark lexicon.csv approved and lock it (only after Mahnoor approves the phoneme table)")
+            p.add_argument("--by", default="", help="encode --approve-phonemes: who approved")
         elif name == "prepare":
             p.add_argument("video", help="path of the video to prepare")
     # tools (not pipeline stages)

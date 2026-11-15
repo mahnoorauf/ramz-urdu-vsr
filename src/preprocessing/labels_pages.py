@@ -207,6 +207,9 @@ def run(cfg: dict, args) -> int:
         return run_draft(cfg, clips, args)
     if step == "finalize":
         return run_finalize(cfg, clips, dups)
+    if step == "encode":
+        from .encodings import run as run_encode
+        return run_encode(cfg, args)
     print(f"label {step}: not implemented yet")
     return 2
 
@@ -318,8 +321,12 @@ def run_finalize(cfg: dict, clips: list[dict], dups: list[dict]) -> int:
     golden_ids = set(json.loads(gpath.read_text(encoding="utf-8"))) if gpath.is_file() else set()
     segs = _nan_to_none(pd.read_parquet(resolve_path(cfg, "segments_table")).to_dict("records"))
     golden = _by_clip(resolve_path(cfg, "golden_csv"))
-    labels = build_labels(cfg, clips, draft, segs, speakers, _by_clip(resolve_path(cfg, "label_review_csv")), golden, golden_ids)
     out = resolve_path(cfg, "labels_csv")
+    kept: list[str] = []
+    labels = build_labels(cfg, clips, draft, segs, speakers, _by_clip(resolve_path(cfg, "label_review_csv")), golden, golden_ids,
+                          previous=_by_clip(out), changed=kept)
+    for k in kept:
+        print("  KEPT approved label:", k)
     with out.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=LABEL_COLUMNS, lineterminator="\n")
         w.writeheader()
@@ -341,13 +348,19 @@ def confused_pairs(items: list[tuple[str, str]]) -> tuple[Counter, int]:
     return c, sum(c.values())
 
 
-def confusion_section(labels: list[dict], draft: dict[str, dict], segs: list[dict], roman: dict[str, str]) -> list[str]:
-    """Which phrases the automatic labelling mixed up, against the final labels: whole files under both rules, segments."""
+def confusion_section(labels: list[dict], draft: dict[str, dict], segs: list[dict], roman: dict[str, str],
+                      frozen: Optional[dict[str, dict]] = None) -> list[str]:
+    """Which phrases the automatic labelling mixed up, against the final labels: whole files under both rules (as they were
+    used for the golden set and the review when `frozen` is given), and the Stage 2b segment proposals."""
     from .inspection_report import _md_table
     final = {r["clip_id"]: r["phrase_id"] for r in labels if r["approved_by"] and not r["excluded"] and r["phrase_id"]}
-    whole = [(d.get("filename_phrase_id") or d.get("whole_clip_phrase_id") or d.get("lip_phrase_id") or "", final[c])
-             for c, d in draft.items() if c in final]
-    lip = [(d.get("filename_phrase_id") or d.get("lip_phrase_id") or "", final[c]) for c, d in draft.items() if c in final]
+    if frozen:
+        whole = [(f["whole_clip_rule"] or "", final[c]) for c, f in frozen.items() if c in final]
+        lip = [(f["original_rule"] or "", final[c]) for c, f in frozen.items() if c in final]
+    else:
+        whole = [(d.get("filename_phrase_id") or d.get("whole_clip_phrase_id") or d.get("lip_phrase_id") or "", final[c])
+                 for c, d in draft.items() if c in final]
+        lip = [(d.get("filename_phrase_id") or d.get("lip_phrase_id") or "", final[c]) for c, d in draft.items() if c in final]
     seg = [(s.get("proposed_phrase_id") or "", s.get("phrase_id") or "") for s in segs if s.get("review_decision") == "approved"]
     out = []
     for name, items in (("Whole files, whole-clip rule", whole), ("Whole files, original rule (lip window first)", lip),
@@ -360,36 +373,49 @@ def confusion_section(labels: list[dict], draft: dict[str, dict], segs: list[dic
     return out
 
 
-def rule_scores(labels: list[dict], golden_ids: set[str], golden: dict[str, dict], draft: dict[str, dict]) -> list[str]:
-    """Both proposal rules, scored truthfully (D024):
-    - golden set: the ORIGINAL rule (lip window first) was scored blind; the WHOLE-CLIP rule was chosen after seeing the
-      golden set, so its golden score is NOT a blind score;
-    - independent check: both rules against Mahnoor's final labels of the other whole files (approved or corrected).
-      The review page showed the whole-clip proposal, which may pull answers towards it: also not fully blind."""
+def rule_scores(labels: list[dict], golden_ids: set[str], golden: dict[str, dict], draft: dict[str, dict],
+                frozen: Optional[dict[str, dict]] = None) -> list[str]:
+    """Both proposal rules, scored truthfully (D024, D026).
+    - `frozen` (data/metadata/label_proposals_frozen.csv): the proposals of each rule exactly as they were when the golden set
+      was labelled and when Mahnoor reviewed. Golden set: the ORIGINAL rule (lip window first) was scored blind; the
+      WHOLE-CLIP rule was chosen after seeing the golden set, so its golden score is NOT blind. Independent check: both
+      rules against her final labels of the other whole files; not fully blind either (the page showed the whole-clip proposal).
+    - The CURRENT rules (refined afterwards, D026) are scored on the same labels too: in-sample, never a test score."""
     from .inspection_report import _md_table
     def lip_rule(d: dict) -> str:    # original rule: filename label, else the lip-window transcript
         return d.get("filename_phrase_id") or d.get("lip_phrase_id") or ""
-    def whole_rule(d: dict) -> str:  # current rule: filename label, else whole clip, else lip window
+    def whole_rule(d: dict) -> str:  # whole-clip rule: filename label, else whole clip, else lip window
         return d.get("filename_phrase_id") or d.get("whole_clip_phrase_id") or d.get("lip_phrase_id") or ""
+    frozen = frozen or {}
+    then_lip = (lambda c: frozen[c]["original_rule"]) if frozen else (lambda c: lip_rule(draft.get(c, {})))
+    then_whole = (lambda c: frozen[c]["whole_clip_rule"]) if frozen else (lambda c: whole_rule(draft.get(c, {})))
+    when = " (proposals frozen as they were then)" if frozen else ""
     out = []
     done = sorted(g for g in golden_ids if golden.get(g, {}).get("phrase_id"))
     if done:
-        a = sum(lip_rule(draft.get(g, {})) == golden[g]["phrase_id"] for g in done)
-        b = sum(whole_rule(draft.get(g, {})) == golden[g]["phrase_id"] for g in done)
-        out += [f"Golden set ({len(done)} whole files labelled blind by Mahnoor):", "",
+        a = sum(then_lip(g) == golden[g]["phrase_id"] for g in done)
+        b = sum(then_whole(g) == golden[g]["phrase_id"] for g in done)
+        out += [f"Golden set ({len(done)} whole files labelled blind by Mahnoor){when}:", "",
                 f"- original rule (lip window first): **{a} of {len(done)}** - a blind score;",
                 f"- whole-clip rule (used since 2026-11-15): **{b} of {len(done)}** - NOT a blind score: this rule was chosen after "
                 "looking at the golden set.", ""]
         out.append(_md_table(["clip_id", "Mahnoor (blind)", "original rule", "whole-clip rule"],
-                             [[g, golden[g]["phrase_id"], lip_rule(draft.get(g, {})), whole_rule(draft.get(g, {}))] for g in done]))
+                             [[g, golden[g]["phrase_id"], then_lip(g), then_whole(g)] for g in done]))
     final = {r["clip_id"]: r["phrase_id"] for r in labels if r["approved_by"] and not r["excluded"] and r["phrase_id"]
-             and r["clip_id"] in draft and r["clip_id"] not in golden_ids}
+             and r["clip_id"] in draft and r["clip_id"] not in golden_ids and (not frozen or r["clip_id"] in frozen)}
     if final:
-        a = sum(lip_rule(draft[c]) == p for c, p in final.items())
-        b = sum(whole_rule(draft[c]) == p for c, p in final.items())
-        out += ["", f"Independent check on the other {len(final)} whole files with a final label from Mahnoor's review: "
+        a = sum(then_lip(c) == p for c, p in final.items())
+        b = sum(then_whole(c) == p for c, p in final.items())
+        out += ["", f"Independent check on the other {len(final)} whole files with a final label from Mahnoor's review{when}: "
                 f"original rule **{a} of {len(final)}**, whole-clip rule **{b} of {len(final)}**. The review page showed the "
                 "whole-clip proposal, so this check is not fully blind either."]
+    if frozen and (done or final):
+        allc = {**{g: golden[g]["phrase_id"] for g in done}, **final}
+        a = sum(lip_rule(draft.get(c, {})) == p for c, p in allc.items())
+        b = sum(whole_rule(draft.get(c, {})) == p for c, p in allc.items())
+        out += ["", f"Current rules (refined AFTER the review, D026: each session matched only against its phrase set, deterministic "
+                f"tie-breaking) on the same {len(allc)} labels: original rule {a}, whole-clip rule {b}. These are IN-SAMPLE "
+                "numbers (the refinements were made after seeing the labels) and must never be quoted as test scores."]
     return out or ["_No golden labels or reviewed labels yet._"]
 
 
@@ -401,8 +427,9 @@ def write_label_report(cfg: dict, labels: list[dict], cov: dict, golden_ids: set
     st = Counter(("excluded" if r["excluded"] else "approved" if r["approved_by"] else "awaiting review", r["label_source"]) for r in labels)
     L = ["# Stage 3 labels", "", f"Generated {datetime.now(timezone.utc).isoformat(timespec='seconds')}. Urdu text: phrases.csv only.", "",
          "## 1. Status", "", _md_table(["status", "source", "clips"], [[a, b, n] for (a, b), n in sorted(st.items())])]
-    L += ["", "## 2. How good are the automatic labels?", ""] + rule_scores(labels, golden_ids, golden, draft)
-    L += ["", "### Confused phrase pairs (automatic proposal vs final label)"] + confusion_section(labels, draft, segs or [], roman)
+    frozen = _by_clip(resolve_path(cfg, "label_proposals_frozen"))
+    L += ["", "## 2. How good are the automatic labels?", ""] + rule_scores(labels, golden_ids, golden, draft, frozen)
+    L += ["", "### Confused phrase pairs (automatic proposal as used in the review vs final label)"] +         confusion_section(labels, draft, segs or [], roman, frozen)
     sp, n = cov["speakers"], cfg["labels"]["min_speakers_per_phrase"]
     L += ["", "## 3. Clips per speaker", "", _md_table(["speaker", "clips"], [[s, cov["per_speaker"][s]] for s in sp]),
           "", "## 4. Clips per phrase and phrases x speakers", "",

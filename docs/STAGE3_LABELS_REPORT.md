@@ -1,6 +1,6 @@
 # Stage 3 labels
 
-Generated 2026-11-15T15:28:00+00:00. Urdu text: phrases.csv only.
+Generated 2026-11-15T15:36:14+00:00. Urdu text: phrases.csv only.
 
 ## 1. Status
 
@@ -12,7 +12,7 @@ Generated 2026-11-15T15:28:00+00:00. Urdu text: phrases.csv only.
 
 ## 2. How good are the automatic labels?
 
-Golden set (20 whole files labelled blind by Mahnoor):
+Golden set (20 whole files labelled blind by Mahnoor) (proposals frozen as they were then):
 
 - original rule (lip window first): **14 of 20** - a blind score;
 - whole-clip rule (used since 2026-11-15): **19 of 20** - NOT a blind score: this rule was chosen after looking at the golden set.
@@ -40,9 +40,11 @@ Golden set (20 whole files labelled blind by Mahnoor):
 | f950c631de60 | P25 | P25 | P25 |
 | f9e2254a1a8b | P09 | P20 | P09 |
 
-Independent check on the other 123 whole files with a final label from Mahnoor's review: original rule **88 of 123**, whole-clip rule **112 of 123**. The review page showed the whole-clip proposal, so this check is not fully blind either.
+Independent check on the other 123 whole files with a final label from Mahnoor's review (proposals frozen as they were then): original rule **88 of 123**, whole-clip rule **112 of 123**. The review page showed the whole-clip proposal, so this check is not fully blind either.
 
-### Confused phrase pairs (automatic proposal vs final label)
+Current rules (refined AFTER the review, D026: each session matched only against its phrase set, deterministic tie-breaking) on the same 143 labels: original rule 104, whole-clip rule 134. These are IN-SAMPLE numbers (the refinements were made after seeing the labels) and must never be quoted as test scores.
+
+### Confused phrase pairs (automatic proposal as used in the review vs final label)
 
 Whole files, whole-clip rule: 131 of 143 right, 12 wrong.
 
@@ -51,13 +53,13 @@ Whole files, whole-clip rule: 131 of 143 right, 12 wrong.
 | 2 | P19 | dayen muro | P20 | bayen muro |
 | 2 | P17 | yahan baitho | P18 | wahan baitho |
 | 1 | P07 | pankha chalao | P16 | bahar jao |
+| 1 | P11 | kitab rakho | P25 | dobara bolo |
+| 1 | P26 | zara ruko | P33 | zara yahan baith kar intezar karo |
 | 1 | P20 | bayen muro | P31 | barah karam darwaza khol do |
 | 1 | P09 | pani lao | P26 | zara ruko |
-| 1 | P22 | neeche dekho | P30 | mujhe dekho |
-| 1 | P19 | dayen muro | P31 | barah karam darwaza khol do |
-| 1 | P11 | kitab rakho | P25 | dobara bolo |
 | 1 | P10 | kitab lao | P12 | phone lao |
-| 1 | P26 | zara ruko | P33 | zara yahan baith kar intezar karo |
+| 1 | P19 | dayen muro | P31 | barah karam darwaza khol do |
+| 1 | P22 | neeche dekho | P30 | mujhe dekho |
 
 Whole files, original rule (lip window first): 102 of 143 right, 41 wrong.
 
@@ -65,41 +67,41 @@ Whole files, original rule (lip window first): 102 of 143 right, 41 wrong.
 |---|---|---|---|---|
 | 4 | P13 | yahan aao | P15 | andar aao |
 | 2 | P12 | phone lao | P35 | pani ki botal yahan rakho |
-| 1 | P09 | pani lao | P12 | phone lao |
-| 1 | P07 | pankha chalao | P16 | bahar jao |
-| 1 | P16 | bahar jao | P20 | bayen muro |
-| 1 | P01 | darwaza kholo | P35 | pani ki botal yahan rakho |
-| 1 | P12 | phone lao | none |  |
-| 1 | P14 | wahan jao | P16 | bahar jao |
-| 1 | P17 | yahan baitho | P18 | wahan baitho |
-| 1 | P19 | dayen muro | P20 | bayen muro |
 | 1 | P09 | pani lao | P23 | aahista bolo |
-| 1 | P25 | dobara bolo | P26 | zara ruko |
-| 1 | P22 | neeche dekho | P30 | mujhe dekho |
-| 1 | P20 | bayen muro | P25 | dobara bolo |
-| 1 | P04 | khirki band karo | P34 | mujhe woh kitab abhi do |
-| 1 | P09 | pani lao | P20 | bayen muro |
-| 1 | P14 | wahan jao | P29 | mujhe suno |
-| 1 | P15 | andar aao | none |  |
-| 1 | P17 | yahan baitho | none |  |
-| 1 | P14 | wahan jao | P18 | wahan baitho |
 | 1 | P24 | jaldi aao | P29 | mujhe suno |
-| 1 | P30 | mujhe dekho | P38 | pehle darwaza band kar do |
-| 1 | P10 | kitab lao | P29 | mujhe suno |
-| 1 | P11 | kitab rakho | P27 | yahan ruko |
-| 1 | P15 | andar aao | P26 | zara ruko |
-| 1 | P03 | khirki kholo | P10 | kitab lao |
-| 1 | P04 | khirki band karo | P06 | light band karo |
-| 1 | P08 | pankha band karo | none |  |
-| 1 | P09 | pani lao | P11 | kitab rakho |
-| 1 | P12 | phone lao | P33 | zara yahan baith kar intezar karo |
-| 1 | P14 | wahan jao | P24 | jaldi aao |
-| 1 | P15 | andar aao | P24 | jaldi aao |
 | 1 | P16 | bahar jao | P18 | wahan baitho |
+| 1 | P09 | pani lao | P20 | bayen muro |
+| 1 | P11 | kitab rakho | P27 | yahan ruko |
+| 1 | P09 | pani lao | P11 | kitab rakho |
+| 1 | P30 | mujhe dekho | P38 | pehle darwaza band kar do |
+| 1 | P26 | zara ruko | P27 | yahan ruko |
+| 1 | P12 | phone lao | none |  |
+| 1 | P16 | bahar jao | P20 | bayen muro |
+| 1 | P25 | dobara bolo | P26 | zara ruko |
+| 1 | P12 | phone lao | P33 | zara yahan baith kar intezar karo |
+| 1 | P14 | wahan jao | P16 | bahar jao |
+| 1 | P15 | andar aao | P26 | zara ruko |
+| 1 | P04 | khirki band karo | P06 | light band karo |
+| 1 | P17 | yahan baitho | P18 | wahan baitho |
+| 1 | P22 | neeche dekho | P30 | mujhe dekho |
+| 1 | P08 | pankha band karo | none |  |
+| 1 | P13 | yahan aao | P27 | yahan ruko |
 | 1 | P19 | dayen muro | P25 | dobara bolo |
 | 1 | P16 | bahar jao | P25 | dobara bolo |
-| 1 | P26 | zara ruko | P27 | yahan ruko |
-| 1 | P13 | yahan aao | P27 | yahan ruko |
+| 1 | P20 | bayen muro | P25 | dobara bolo |
+| 1 | P03 | khirki kholo | P10 | kitab lao |
+| 1 | P14 | wahan jao | P29 | mujhe suno |
+| 1 | P17 | yahan baitho | none |  |
+| 1 | P09 | pani lao | P12 | phone lao |
+| 1 | P15 | andar aao | P24 | jaldi aao |
+| 1 | P04 | khirki band karo | P34 | mujhe woh kitab abhi do |
+| 1 | P14 | wahan jao | P24 | jaldi aao |
+| 1 | P01 | darwaza kholo | P35 | pani ki botal yahan rakho |
+| 1 | P14 | wahan jao | P18 | wahan baitho |
+| 1 | P07 | pankha chalao | P16 | bahar jao |
+| 1 | P15 | andar aao | none |  |
+| 1 | P10 | kitab lao | P29 | mujhe suno |
+| 1 | P19 | dayen muro | P20 | bayen muro |
 
 Long-recording segments (Stage 2b proposals): 44 of 45 right, 1 wrong.
 

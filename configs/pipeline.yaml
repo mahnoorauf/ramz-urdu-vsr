@@ -42,7 +42,13 @@ paths:
   golden_csv: data/metadata/golden_labels.csv         # COMMITTED: Mahnoor's blind labels of the golden set
   labels_csv: data/metadata/labels.csv                # COMMITTED: final labels of every clip in use
   legacy_labels: data/metadata/legacy/labels.csv      # the 6 pilot labels confirmed on 2026-11-08
-  labels_report_tracked: docs/STAGE3_LABELS_REPORT.md   # COMMITTED copy of reports/labels/REPORT.md (no media in it)
+  label_proposals_frozen: data/metadata/label_proposals_frozen.csv   # COMMITTED: both rules' proposals as they were at the golden set and review
+  labels_report_tracked: docs/STAGE3_LABELS_REPORT.md
+  lexicon_csv: data/metadata/lexicon.csv              # COMMITTED: Urdu word (copied from phrases.csv) -> phonemes (draft until approved)
+  lexicon_lock: data/metadata/lexicon.lock.json       # COMMITTED after Mahnoor approves the phonemes
+  encodings_dir: data/metadata/encodings              # COMMITTED: classes, vocabularies, phrase encodings (content-hashed)
+  ctc_check: data/manifests/ctc_check.csv             # per clip: frames in the lip window vs CTC label length
+  encodings_report_tracked: docs/STAGE3_ENCODINGS_REPORT.md   # COMMITTED copy of reports/labels/ENCODINGS.md   # COMMITTED copy of reports/labels/REPORT.md (no media in it)
   whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
 
 ingest:                                  # Stage 1
@@ -138,6 +144,11 @@ labels:                                  # Stage 3
   take_prefix: T                         # label_name S01_P01_T1
   filename_patterns:                     # a filename that matches carries its own label (none of the current names do)
     - '(?:^|_)S(?P<speaker>\d{2})_P(?P<phrase>\d{2})(?:_T(?P<take>\d+))?'
+  phrase_sets:                           # named sets of phrases a recording may contain (rows of phrases.csv where column == value)
+    sheet30: {column: in_30_phrase_script, value: "1"}   # the 30-phrase recording sheet, P01-P30
+    all_recorded: {column: recorded, value: "1"}
+  session_phrase_sets:                   # which set each session was recorded from: first matching session pattern wins (fnmatch)
+    "*": sheet30                         # every current session used the 30-phrase sheet (D026); add patterns for new recordings
   lip_pad_s: 0.25                        # a word counts as this speaker's if it lies within this of their lip movement
   lip_sync_min: 0.6                      # share of transcribed speech time inside lip movement; below = not trusted
   background_speech_s: 0.5               # Silero speech outside this speaker's lip movement longer than this -> background voice
@@ -202,8 +213,16 @@ splits:                                  # Stage 7
   whatsapp_in_eval: false
   qc_fail_in_train: false
 
+encodings:                               # Stage 3 step 6 (ids are never renumbered; new tokens are appended)
+  class_set: sheet30                     # phrases that get a classifier class id (phrases.csv order)
+  vocab_set: all_recorded                # phrases whose characters / words / phonemes form the vocabularies
+  word_separator: "|"
+  phoneme_word_separator: true           # put the word separator between words in phoneme sequences too
+  strip_diacritics: true                 # drop combining marks (the official text has none today)
+
 ctc:                                     # Stage 3 feasibility check
   downsample_factor: 1                   # set to the real model stride later
+  check_factors: [1, 2, 4]               # the check also reports what would fail at these strides
 
 runtime:
   workers: 1

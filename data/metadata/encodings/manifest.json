@@ -1,0 +1,17 @@
+{
+ "content_hash": "aacb23d492e8b039",
+ "phrases_urdu_sha256": "8677374f8b0473d71538a068e075e157cbb5b6269897866837b0d47401d18549",
+ "lexicon_sha256": "c7a0a6e85bf32a0a95634da878365fd2aee98c084f833e7a33007bcb840fb648",
+ "phonemes_status": "draft",
+ "encodings_config": {
+  "class_set": "sheet30",
+  "vocab_set": "all_recorded",
+  "word_separator": "|",
+  "phoneme_word_separator": true,
+  "strip_diacritics": true
+ },
+ "classes": 30,
+ "chars": 31,
+ "words": 55,
+ "phonemes": 38
+}

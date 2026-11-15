@@ -137,11 +137,16 @@ def test_demo_phrase_text_is_the_official_text():
 
 
 def test_label_files_carry_no_urdu_except_reviewer_notes():
+    # lexicon.csv's `urdu` column is allowed: each value is a word COPIED from phrases.csv (checked here and in test_encodings)
+    official_words = {w for u in official_urdu(PHRASES).values() for w in u.split()}
     for p in (ROOT / "data" / "metadata").glob("*.csv"):
         if p.name == "phrases.csv":
             continue
         for r in csv.DictReader(open(p, encoding="utf-8-sig")):
             for col, v in r.items():
+                if p.name == "lexicon.csv" and col == "urdu":
+                    assert v in official_words, f"lexicon.csv word not taken from phrases.csv: {v!r}"
+                    continue
                 if col != "notes" and v and ARABIC_BLOCK.search(v):
                     pytest.fail(f"{p.name}: column {col} contains Urdu text ({v!r}); labels use phrase_id only")
 

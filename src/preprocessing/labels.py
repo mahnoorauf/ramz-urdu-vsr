@@ -152,6 +152,22 @@ def _relpath(p: Path, base: Path) -> str:
 
 
 # ----------------------------------------------------------------------------- whole-file label proposals
+def phrase_set_name(cfg: dict, session_id: str) -> str:
+    """The phrase set a session was recorded from (`labels.session_phrase_sets`, first matching pattern wins)."""
+    from fnmatch import fnmatch
+    for pattern, name in (cfg["labels"].get("session_phrase_sets") or {}).items():
+        if fnmatch(session_id or "", pattern):
+            return name
+    return "all_recorded"
+
+
+def phrases_for_session(cfg: dict, session_id: str, phrases: list[dict]) -> list[dict]:
+    """Only the phrases this session could contain: proposals are never matched against phrases outside its set."""
+    name = phrase_set_name(cfg, session_id)
+    spec = cfg["labels"]["phrase_sets"][name]
+    return [p for p in phrases if (p.get(spec["column"]) or "").strip() == str(spec["value"])]
+
+
 def filename_label(name: str, patterns: list[str]) -> Optional[dict]:
     for pat in patterns or []:
         m = re.search(pat, name)
@@ -206,16 +222,18 @@ def propose_phrase(text: str, phrases: list[dict], ccfg: dict) -> dict[str, Any]
     """Best recorded phrase for a transcript: similarity score, margin over the second best, confidence and level.
     confidence = 0.7 x score + 0.3 x min(1, margin / 0.2)."""
     from .text_match import score_matrix
-    if not text.strip():
-        return {"phrase_id": "", "score": 0.0, "margin": 0.0, "second_id": "", "confidence": 0.0, "level": "none"}
+    if not text.strip() or not phrases:
+        return {"phrase_id": "", "score": 0.0, "margin": 0.0, "second_id": "", "confidence": 0.0, "level": "none", "tied": []}
     s = score_matrix([text], [p["urdu"] for p in phrases])[0]
-    order = np.argsort(s)[::-1]
-    best, second = int(order[0]), int(order[1]) if s.size > 1 else int(order[0])
+    # deterministic: highest score first, ties in phrases.csv (sheet) order; never depends on how a sort orders equal values
+    order = sorted(range(s.size), key=lambda j: (-round(float(s[j]), 9), j))
+    best, second = order[0], order[1] if s.size > 1 else order[0]
     margin = float(s[best] - s[second]) if s.size > 1 else float(s[best])
     conf = 0.7 * float(s[best]) + 0.3 * min(1.0, max(0.0, margin) / 0.2)
     level = "high" if conf >= ccfg["high"] else "medium" if conf >= ccfg["medium"] else "low"
+    tied = [phrases[j]["id"] for j in order if abs(float(s[j]) - float(s[best])) < 1e-9]
     return {"phrase_id": phrases[best]["id"], "score": round(float(s[best]), 3), "margin": round(margin, 3),
-            "second_id": phrases[second]["id"], "confidence": round(conf, 3), "level": level}
+            "second_id": phrases[second]["id"], "confidence": round(conf, 3), "level": level, "tied": tied if len(tied) > 1 else []}
 
 
 def draft_clip(item: dict) -> dict:
@@ -224,7 +242,8 @@ def draft_clip(item: dict) -> dict:
     from .segments import lip_episodes, lip_track
     from .whisper_local import chosen_model, transcribe
     cfg, lc = item["cfg"], item["cfg"]["labels"]
-    c, phrases = item["clip"], item["phrases"]
+    c = item["clip"]
+    phrases = phrases_for_session(cfg, c["session_id"], item["phrases"])     # D026: only the sheet this session used
     wav = audio_paths(cfg, c["clip_id"])[0]
     out: dict[str, Any] = {"clip_id": c["clip_id"], "rel_path": c["rel_path"], "session_id": c["session_id"],
                            "source_type": c["source_type"], "filename": Path(c["rel_path"]).name}
@@ -285,6 +304,11 @@ def decide_label(fl: Optional[dict], whole: dict, lip: dict, prompt: dict, ctx: 
     elif whole["phrase_id"]:
         out = {"proposed_phrase_id": whole["phrase_id"], "label_source": "whisper", "basis": "whole clip",
                "confidence": whole["confidence"], "level": whole["level"]}
+        tied = whole.get("tied") or []
+        if tied:   # several phrases fit the whole clip equally: the speaker's lip window breaks the tie when it can
+            if lip["phrase_id"] in tied:
+                out.update(proposed_phrase_id=lip["phrase_id"], basis="whole clip, tie broken by the lip window")
+            flags.append(f"the whole-clip transcript fits {', '.join(tied)} equally ({whole['score']:.2f})")
     elif lip["phrase_id"]:
         out = {"proposed_phrase_id": lip["phrase_id"], "label_source": "whisper", "basis": "lip window",
                "confidence": lip["confidence"], "level": lip["level"]}
@@ -349,7 +373,8 @@ def _read(path: Path) -> list[dict]:
 
 
 def build_labels(cfg: dict, clips: list[dict], draft: dict[str, dict], seg_rows: list[dict], speakers: dict[str, dict],
-                 review: dict[str, dict], golden: dict[str, dict], golden_ids: set[str]) -> list[dict]:
+                 review: dict[str, dict], golden: dict[str, dict], golden_ids: set[str],
+                 previous: Optional[dict[str, dict]] = None, changed: Optional[list[str]] = None) -> list[dict]:
     """One row per clip in use. Segments: the reviewed segment label (segment_review). Golden-set files: Mahnoor's blind
     label (manual). Other files: the proposal once approved (filename/whisper), or her correction (manual), or excluded.
     Files without a decision yet are listed with an empty approved_by (not usable for training)."""
@@ -372,7 +397,14 @@ def build_labels(cfg: dict, clips: list[dict], draft: dict[str, dict], seg_rows:
             elif cid in golden_ids and gd is not None and not gd.get("phrase_id"):
                 row.update(excluded=1, exclude_reason=gd.get("notes") or "golden set: no phrase", approved_by="Mahnoor")
             elif rv and rv["decision"] == "approve":
-                row.update(phrase_id=d.get("proposed_phrase_id", ""), label_source=d.get("label_source", "whisper"), approved_by="Mahnoor",
+                # "approve" means the proposal she SAW: once labels.csv holds it, a later re-draft never changes it silently
+                prev = (previous or {}).get(cid, {})
+                pid = d.get("proposed_phrase_id", "")
+                if prev.get("approved_by") and prev.get("phrase_id") and prev["phrase_id"] != pid:
+                    if changed is not None:
+                        changed.append(f"{cid}: approved {prev['phrase_id']}, the current draft proposes {pid or 'none'}; kept {prev['phrase_id']}")
+                    pid = prev["phrase_id"]
+                row.update(phrase_id=pid, label_source=d.get("label_source", "whisper"), approved_by="Mahnoor",
                            needs_large_v3_check=int(d.get("label_source") == "whisper" and bool(d.get("needs_large_v3_check"))))
             elif rv and rv["decision"] == "wrong_phrase":
                 row.update(phrase_id=rv["phrase_id"], label_source="manual", approved_by="Mahnoor")

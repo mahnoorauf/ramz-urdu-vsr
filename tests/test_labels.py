@@ -122,6 +122,34 @@ def test_both_rules_are_scored_and_the_whole_clip_score_is_marked_not_blind():
     assert "original rule **2 of 2**, whole-clip rule **1 of 2**" in text and "not fully blind" in text
 
 
+def test_blind_and_review_scores_come_from_the_frozen_proposals_not_from_later_rules():
+    from preprocessing.labels_pages import rule_scores
+    # today's (refined) draft gets everything right; the frozen proposals of the time did not
+    draft = {c: {"lip_phrase_id": p, "whole_clip_phrase_id": p} for c, p in (("a", "P01"), ("b", "P02"), ("c", "P03"))}
+    frozen = {"a": {"original_rule": "P09", "whole_clip_rule": "P01"}, "b": {"original_rule": "P02", "whole_clip_rule": "P02"},
+              "c": {"original_rule": "P05", "whole_clip_rule": "P06"}}
+    golden = {"a": {"phrase_id": "P01"}, "b": {"phrase_id": "P02"}}
+    labels = [{"clip_id": "c", "phrase_id": "P03", "approved_by": "Mahnoor", "excluded": 0}]
+    text = "\n".join(rule_scores(labels, {"a", "b"}, golden, draft, frozen))
+    assert "original rule (lip window first): **1 of 2** - a blind score" in text and "frozen" in text
+    assert "original rule **0 of 1**, whole-clip rule **0 of 1**" in text
+    assert "IN-SAMPLE" in text and "original rule 3, whole-clip rule 3" in text
+
+
+def test_committed_frozen_proposals_reproduce_the_recorded_scores():
+    import csv
+    root = Path(__file__).resolve().parents[1]
+    frozen = {r["clip_id"]: r for r in csv.DictReader(open(root / "data" / "metadata" / "label_proposals_frozen.csv", encoding="utf-8"))}
+    golden = {r["clip_id"]: r["phrase_id"] for r in csv.DictReader(open(root / "data" / "metadata" / "golden_labels.csv", encoding="utf-8-sig"))}
+    review = {r["clip_id"]: r for r in csv.DictReader(open(root / "data" / "metadata" / "label_review.csv", encoding="utf-8-sig"))}
+    assert sum(frozen[c]["original_rule"] == p for c, p in golden.items()) == 14       # blind (D024)
+    assert sum(frozen[c]["whole_clip_rule"] == p for c, p in golden.items()) == 19
+    # the whole-clip proposal Mahnoor saw: equal to her label exactly where she pressed "approve"
+    assert all((review[c]["decision"] == "approve") == (frozen[c]["whole_clip_rule"] == (review[c]["phrase_id"] or frozen[c]["whole_clip_rule"]))
+               for c in review)
+    assert sum(r["decision"] == "approve" for r in review.values()) == 112
+
+
 def test_confused_pairs_are_unordered_and_counted():
     from preprocessing.labels_pages import confused_pairs
     c, miss = confused_pairs([("P19", "P20"), ("P20", "P19"), ("P17", "P17"), ("", "P12")])
