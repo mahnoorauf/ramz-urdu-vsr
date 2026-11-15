@@ -122,6 +122,12 @@ def test_both_rules_are_scored_and_the_whole_clip_score_is_marked_not_blind():
     assert "original rule **2 of 2**, whole-clip rule **1 of 2**" in text and "not fully blind" in text
 
 
+def test_confused_pairs_are_unordered_and_counted():
+    from preprocessing.labels_pages import confused_pairs
+    c, miss = confused_pairs([("P19", "P20"), ("P20", "P19"), ("P17", "P17"), ("", "P12")])
+    assert miss == 3 and c[("P19", "P20")] == 2 and c[("P12", "none")] == 1
+
+
 def test_golden_set_is_spread_over_sessions_reproducible_and_skips_known_labels():
     rows = [{"clip_id": f"{s}{i}", "session_id": s, "earlier_phrase_id": ""} for s in "abcde" for i in range(10)]
     rows.append({"clip_id": "known", "session_id": "a", "earlier_phrase_id": "P28"})

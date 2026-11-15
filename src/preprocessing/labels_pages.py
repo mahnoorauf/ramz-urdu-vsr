@@ -10,7 +10,7 @@ import json
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from .config import REPO_ROOT, config_hash, resolve_path
 from .labels import (GOLDEN_COLUMNS, LABEL_COLUMNS, REVIEW_COLUMNS, SPEAKER_COLUMNS, _nan_to_none, _read, build_labels,
@@ -326,10 +326,38 @@ def run_finalize(cfg: dict, clips: list[dict], dups: list[dict]) -> int:
         w.writerows(labels)
     phrases, official, roman = _phrase_maps(cfg)
     cov = coverage(labels, [p["id"] for p in phrases if (p.get("in_30_phrase_script") or "").strip() == "1"])
-    rep = write_label_report(cfg, labels, cov, golden_ids, golden, draft, roman)
+    rep = write_label_report(cfg, labels, cov, golden_ids, golden, draft, roman, segs)
     st = Counter("excluded" if r["excluded"] else ("approved" if r["approved_by"] else "awaiting review") for r in labels)
     print(f"labels: {out} ({len(labels)} clips: {dict(st)}); report: {rep}")
     return 0
+
+
+def confused_pairs(items: list[tuple[str, str]]) -> tuple[Counter, int]:
+    """Unordered (automatic, final) phrase pairs that differ, and the number of misses."""
+    c: Counter = Counter()
+    for auto, final in items:
+        if auto != final:
+            c[tuple(sorted([auto or "none", final or "none"]))] += 1
+    return c, sum(c.values())
+
+
+def confusion_section(labels: list[dict], draft: dict[str, dict], segs: list[dict], roman: dict[str, str]) -> list[str]:
+    """Which phrases the automatic labelling mixed up, against the final labels: whole files under both rules, segments."""
+    from .inspection_report import _md_table
+    final = {r["clip_id"]: r["phrase_id"] for r in labels if r["approved_by"] and not r["excluded"] and r["phrase_id"]}
+    whole = [(d.get("filename_phrase_id") or d.get("whole_clip_phrase_id") or d.get("lip_phrase_id") or "", final[c])
+             for c, d in draft.items() if c in final]
+    lip = [(d.get("filename_phrase_id") or d.get("lip_phrase_id") or "", final[c]) for c, d in draft.items() if c in final]
+    seg = [(s.get("proposed_phrase_id") or "", s.get("phrase_id") or "") for s in segs if s.get("review_decision") == "approved"]
+    out = []
+    for name, items in (("Whole files, whole-clip rule", whole), ("Whole files, original rule (lip window first)", lip),
+                        ("Long-recording segments (Stage 2b proposals)", seg)):
+        c, miss = confused_pairs(items)
+        out += ["", f"{name}: {len(items) - miss} of {len(items)} right, {miss} wrong.", ""]
+        if c:
+            out.append(_md_table(["times", "phrase", "", "confused with", ""],
+                                 [[n, a, roman.get(a, ""), b, roman.get(b, "")] for (a, b), n in c.most_common()]))
+    return out
 
 
 def rule_scores(labels: list[dict], golden_ids: set[str], golden: dict[str, dict], draft: dict[str, dict]) -> list[str]:
@@ -366,7 +394,7 @@ def rule_scores(labels: list[dict], golden_ids: set[str], golden: dict[str, dict
 
 
 def write_label_report(cfg: dict, labels: list[dict], cov: dict, golden_ids: set[str], golden: dict[str, dict],
-                       draft: dict[str, dict], roman: dict[str, str]) -> Path:
+                       draft: dict[str, dict], roman: dict[str, str], segs: Optional[list[dict]] = None) -> Path:
     from .inspection_report import _md_table
     out = resolve_path(cfg, "reports_dir") / "labels"
     out.mkdir(parents=True, exist_ok=True)
@@ -374,6 +402,7 @@ def write_label_report(cfg: dict, labels: list[dict], cov: dict, golden_ids: set
     L = ["# Stage 3 labels", "", f"Generated {datetime.now(timezone.utc).isoformat(timespec='seconds')}. Urdu text: phrases.csv only.", "",
          "## 1. Status", "", _md_table(["status", "source", "clips"], [[a, b, n] for (a, b), n in sorted(st.items())])]
     L += ["", "## 2. How good are the automatic labels?", ""] + rule_scores(labels, golden_ids, golden, draft)
+    L += ["", "### Confused phrase pairs (automatic proposal vs final label)"] + confusion_section(labels, draft, segs or [], roman)
     sp, n = cov["speakers"], cfg["labels"]["min_speakers_per_phrase"]
     L += ["", "## 3. Clips per speaker", "", _md_table(["speaker", "clips"], [[s, cov["per_speaker"][s]] for s in sp]),
           "", "## 4. Clips per phrase and phrases x speakers", "",
@@ -381,6 +410,9 @@ def write_label_report(cfg: dict, labels: list[dict], cov: dict, golden_ids: set
                                                                      *[cov["table"][p][s] or "" for s in sp]] for p in cov["table"]]),
           "", f"## 5. Phrases with fewer than {n} speakers", "",
           ", ".join(f"{p} ({cov['speakers_per_phrase'][p]})" for p in cov["table"] if cov["speakers_per_phrase"][p] < n) or "none"]
+    tracked = resolve_path(cfg, "labels_report_tracked")   # same text, committed: ids, phrases and counts only (no images, no audio)
+    tracked.parent.mkdir(parents=True, exist_ok=True)
+    tracked.write_text(chr(10).join(L) + chr(10), encoding="utf-8")
     p = out / "REPORT.md"
     p.write_text("\n".join(L) + "\n", encoding="utf-8")
     return p

@@ -42,6 +42,7 @@ paths:
   golden_csv: data/metadata/golden_labels.csv         # COMMITTED: Mahnoor's blind labels of the golden set
   labels_csv: data/metadata/labels.csv                # COMMITTED: final labels of every clip in use
   legacy_labels: data/metadata/legacy/labels.csv      # the 6 pilot labels confirmed on 2026-11-08
+  labels_report_tracked: docs/STAGE3_LABELS_REPORT.md   # COMMITTED copy of reports/labels/REPORT.md (no media in it)
   whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
 
 ingest:                                  # Stage 1
