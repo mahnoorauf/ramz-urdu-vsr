@@ -337,3 +337,39 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
   - A test guards it.
 - **Say it:** "Changing a setting re-processes only the clips it affects."
 
+## D036. Speaker folds: a balanced seeded search over data facts; StratifiedGroupKFold as the reported baseline
+- **Decision (Mahnoor, 2026-11-16):** the 5 speaker folds come from a seeded local search (200 restarts, moving and swapping speakers) that minimises one stated objective built from DATA FACTS ONLY:
+  - clip-count balance,
+  - at most one woman per fold,
+  - QC-warn spread,
+  - test-phrase coverage,
+  - the training-clip shortfall below `splits.min_train_reps`,
+  - a heavy penalty for a phrase with no training clip.
+
+  Model results never enter the fold choice (a test checks what the objective can see). scikit-learn's StratifiedGroupKFold (groups = speakers, strata = phrases, best of 1,000 seeded random states) is computed and reported as the baseline.
+- **Why:** with 13 speakers of very different sizes (S01 has 30 of 188 clips), the greedy StratifiedGroupKFold leaves one fold with 57 clips (others 32-33). The search gives 44 / 33 / 43 / 35 / 33, at most one woman per fold, 1-3 QC warns per fold, and every phrase with at least one training clip (cost 0.72 vs 0.91).
+- **Effect on results:** test folds of similar size and composition, so fold-to-fold variance reflects speakers, not split accidents.
+- **Say it:** "We split by speaker and balanced the folds on clip counts, phrases and gender using only facts about the data, never on how a model scored."
+- **Report impact:** describe the folds as speaker-grouped and balanced by a seeded search, and report StratifiedGroupKFold as the comparison.
+
+## D037. Sticky folds, validation speakers, WhatsApp and the reporting rule
+- **Sticky folds (Mahnoor):**
+  - When new recordings are added, speakers in the latest frozen version keep their fold and their validation role.
+  - New speakers are placed where the same objective stays lowest.
+  - A full re-balance (`ramz splits --rebalance`) is a deliberate, recorded decision at a major dataset version.
+  - Frozen versions `data/metadata/splits/<scheme>_v<n>.csv` (+ .json with seed, method, cost, folds, the StratifiedGroupKFold baseline and approval) are never overwritten; a change makes a new version.
+  - Every row records the dataset hash: clips, speakers, phrases, takes, sources, QC statuses, the approved Urdu text and the withheld set.
+- **Validation speaker:** in every fold one TRAINING speaker is held out for early stopping and tuning, and the test fold is never used for tuning. The rule: at least 10 scored clips; then the fewest phrases left below 3 training clips; then not already a validation speaker; then most phrases; then about 15 clips; then speaker id.
+- **WhatsApp:** S13's 6 WhatsApp clips train when S13 trains and are never scored in validation or test. Tested: when S13 is the test or validation speaker, none of his clips (WhatsApp included) is in that fold's training set.
+- **Reporting rule:** LOSO folds of S04 (1 clip) and S10 (3 clips) are tiny, so results are always reported as mean +/- std over folds plus the clip-weighted (pooled) accuracy, with a per-speaker table.
+- **Confound:** all women were recorded on the other phone and all men on the Pixel, so gender and device cannot be separated in this data (noted in the split report and the recording guide).
+
+## D038. Novel-phrase set: P02, P04, P30 (P18 moved back to normal training)
+- **Decision (Mahnoor, 2026-11-16):** the withheld phrases (`split=withheld` in phrases.csv) are P02 *darwaza band karo*, P04 *khirki band karo* and P30 *mujhe dekho*. P18 *wahan baitho* returns to normal training and testing, because P17 / P18 (*yahan* / *wahan baitho*) is a minimal pair the research question needs.
+- **Checks:**
+  - none of the three is in a minimal-pair group (the groups are still drafts);
+  - every word of the three occurs in the training phrases of every fold;
+  - only the `split` cells of P02 and P18 changed in phrases.csv, so the Urdu lock is unaffected.
+- **Effect:** the novel-phrase scheme (word / character / phoneme models only) has 20 withheld test clips over the 5 folds, scored separately.
+- **Report impact:** the novel-phrase set in the report becomes P02, P04, P30 (it was P04, P18, P30).
+

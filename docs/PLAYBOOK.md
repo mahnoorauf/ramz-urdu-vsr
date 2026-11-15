@@ -146,6 +146,8 @@ Claude Code's Stage 1 report will add specifics. Baseline:
 - Each person in their own session; write the anonymous person ID, phrase ID and take for every clip on the sheet while recording.
 - Do not read the phrase aloud before the speaker says it. Show it on a card at camera height (next to the lens) instead; if someone must read it aloud, start the recording only AFTER the prompt. (Stage 3 found an off-camera voice reading almost every phrase first: the clips then contain the prompter's voice and frames where the speaker is only listening.)
 - More repetitions per phrase help results more than anything else (aim for 3-5 per speaker).
+- Mix phones and people. Record some women on the Pixel and some men on the other phone. Today all 3 women were recorded on the other phone and all men on the Pixel, so a female / male difference cannot be told apart from a phone difference (Stage 7).
+- Record more of the thin phrases: P10 *kitab lao* has only 2 clips in the whole dataset, P27 has 3, and P07 and P22 have 4. Below 3 clips per phrase, some test folds have too few training examples.
 
 ## Things only you can provide
 1. Verified minimal-pair groups and target contrasts in `data/metadata/phrases.csv` (currently drafts).

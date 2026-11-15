@@ -1,0 +1,11 @@
+scheme,fold,clip_id,speaker_id,phrase_id,source_type,qc_status,role,scored,note,dataset_hash
+debug,0,3afb9bd8e3d7,S01,P07,other_phone,pass,train,False,,993ce7f490083140
+debug,0,694393b8256a,S01,P03,other_phone,pass,train,False,,993ce7f490083140
+debug,0,72fd40125ffa,S01,P05,other_phone,pass,train,False,,993ce7f490083140
+debug,0,c249929a8d11,S01,P01,other_phone,pass,train,False,,993ce7f490083140
+debug,0,fa3d05d1bf79,S01,P02,other_phone,pass,train,False,,993ce7f490083140
+debug,0,00d87d62332a,S05,P07,pixel,pass,test,True,,993ce7f490083140
+debug,0,7a3a80a88ac4,S05,P05,pixel,pass,test,True,,993ce7f490083140
+debug,0,8b4e0d9f481a,S05,P02,pixel,pass,test,True,,993ce7f490083140
+debug,0,ad75370023ee,S05,P01,pixel,pass,test,True,,993ce7f490083140
+debug,0,c0996ed1da41,S05,P03,pixel,pass,test,True,,993ce7f490083140

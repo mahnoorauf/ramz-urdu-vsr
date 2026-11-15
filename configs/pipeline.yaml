@@ -61,6 +61,10 @@ paths:
   qc_status: data/manifests/qc.parquet              # Stage 6 pass / warn / fail, written ONLY after approval (qc.approved)
   qc_reports: reports/qc                            # Stage 6 plots, galleries, PROPOSAL.md (faces!)
   qc_proposal_tracked: docs/STAGE6_QC_PROPOSAL.md  # COMMITTED copy of reports/qc/PROPOSAL.md (no media in it)
+  splits_dir: data/manifests/splits                 # Stage 7 generated split files (regenerated when the dataset hash changes)
+  splits_frozen_dir: data/metadata/splits           # COMMITTED frozen versions <scheme>_v<n>.csv + .json (never changed silently)
+  splits_reports: reports/splits
+  splits_report_tracked: docs/STAGE7_SPLITS_REPORT.md   # COMMITTED split report (no media)
   whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
 
 ingest:                                  # Stage 1
@@ -292,10 +296,23 @@ qc:                                      # Stage 6: flag, never delete. NOTHING 
     brightness: {warn_below: 40, warn_above: 220}
     exposure_clip_frac: {warn_above: 0.05}
 
-splits:                                  # Stage 7
-  min_train_reps: 3
-  whatsapp_in_eval: false
-  qc_fail_in_train: false
+splits:                                  # Stage 7 (D036-D038)
+  min_train_reps: 3                      # reported per fold; P10 (2 clips) and P27 (3 clips) cannot reach it
+  whatsapp_in_eval: false                # WhatsApp clips train, but are never scored in validation or test
+  qc_fail_in_train: false                # QC `fail` clips stay out of training (none today)
+  k: 5
+  seed: 1337
+  search_restarts: 200                   # balanced seeded search (move / swap local search), D036
+  sgkf_states: 1000                      # StratifiedGroupKFold baseline: best of this many seeded random states
+  min_val_clips: 10                      # a validation speaker needs at least this many SCORED clips
+  cost:                                  # DATA FACTS ONLY, never model results (Mahnoor, D036)
+    clip_balance: 1.0                    # std / mean of clips per fold
+    women_per_fold: 0.5                  # per woman above 1 in a fold
+    warn_spread: 0.05                    # std of QC warns per fold
+    phrase_coverage: 0.01                # per phrase missing from the least-covered test fold
+    train_shortfall: 0.05                # per training clip missing below min_train_reps, summed over folds and phrases
+    zero_train: 1.0                      # per (fold, phrase) with NO training clip
+  debug: {speakers: 2, phrases: 5}
 
 encodings:                               # Stage 3 step 6 (ids are never renumbered; new tokens are appended)
   class_set: sheet30                     # phrases that get a classifier class id (phrases.csv order)

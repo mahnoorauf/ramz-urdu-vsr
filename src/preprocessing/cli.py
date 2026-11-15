@@ -79,6 +79,10 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("--approve-phonemes", action="store_true",
                            help="encode: mark lexicon.csv approved and lock it (only after Mahnoor approves the phoneme table)")
             p.add_argument("--by", default="", help="encode --approve-phonemes: who approved")
+        elif name == "splits":
+            p.add_argument("--freeze", action="store_true", help="copy the generated splits to data/metadata/splits/ as a new version (after approval)")
+            p.add_argument("--by", default="", help="--freeze: who approved")
+            p.add_argument("--rebalance", action="store_true", help="full re-balance instead of sticky folds (a deliberate, recorded decision)")
         elif name == "prepare":
             p.add_argument("video", help="path of the video to prepare")
     # tools (not pipeline stages)
@@ -230,6 +234,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return run_views(cfg, args)
         except FileNotFoundError as e:
             print(f"views: {e}", file=sys.stderr)
+            return 1
+
+    if args.stage == "splits":
+        from .splits import run as run_splits
+        try:
+            return run_splits(cfg, args)
+        except FileNotFoundError as e:
+            print(f"splits: {e}", file=sys.stderr)
             return 1
 
     if args.stage == "qc":

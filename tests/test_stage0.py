@@ -184,7 +184,7 @@ def test_label_needs_a_known_step():
 
 
 def test_unimplemented_stage_says_so_and_returns_2(capsys):
-    assert cli.main(["splits", "--dry-run"]) == cli.EXIT_NOT_IMPLEMENTED
+    assert cli.main(["stats", "--dry-run"]) == cli.EXIT_NOT_IMPLEMENTED
     assert "not implemented yet" in capsys.readouterr().err
 
 
