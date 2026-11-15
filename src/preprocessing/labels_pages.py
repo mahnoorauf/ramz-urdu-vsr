@@ -110,7 +110,8 @@ def review_page(cfg: dict, rows: list[dict], golden_ids: set[str], existing: dic
     items.sort(key=lambda r: (not r["flags"], r["session_id"], r["filename"]))
     data = [{"clip_id": r["clip_id"], "file": r["filename"], "session": r["session_id"], "proposed": r["proposed_phrase_id"],
              "source": r["label_source"], "conf": r["confidence"], "level": r["level"], "whisper": r["whisper_text"],
-             "whisper_lip": r["whisper_lip_text"], "flags": r["flags"], "earlier": r.get("earlier_phrase_id") or "",
+             "whisper_lip": r["whisper_lip_text"], "prompt": r.get("prompt_text") or "", "lip": r.get("lip_phrase_id") or "",
+             "basis": r.get("basis") or "", "flags": r["flags"], "earlier": r.get("earlier_phrase_id") or "",
              "decision": existing.get(r["clip_id"], {}).get("decision", ""), "phrase": existing.get(r["clip_id"], {}).get("phrase_id", ""),
              "reason": existing.get(r["clip_id"], {}).get("reason", "")} for r in items]
     opts = _options(phrases, "(pick the right phrase)")
@@ -119,7 +120,8 @@ def review_page(cfg: dict, rows: list[dict], golden_ids: set[str], existing: dic
 <p>Flagged clips come first (low confidence, disagreement with an earlier label, background voices, start cut off), then the
 high-confidence ones. For each clip: <b>Approve</b> the proposal, <b>Wrong phrase</b> (pick the right one) or <b>Exclude</b> (give a reason).
 The large Urdu line is the <b>official text from phrases.csv</b>; the grey lines are what Whisper heard: a <b>draft</b>, never used as a label
-(the second grey line keeps only the words that line up with this speaker's lips). The {len(golden_ids)} golden-set clips are not here:
+(the proposal comes from the whole clip; the speaker's lip-window transcript is a cross-check, and any disagreement is flagged
+with a one-click "Use Pxx (lip window)" button). The {len(golden_ids)} golden-set clips are not here:
 label them blind on <b>golden.html</b> first. When done press <b>Download</b> and save as <b>data/metadata/label_review.csv</b>.
 Nothing on this page leaves this computer.</p>
 <p><button onclick="dl()">Download label_review.csv</button> <b id="prog"></b>
@@ -129,13 +131,16 @@ const ROMAN={json.dumps(roman, ensure_ascii=False)};const OPTS=`{opts}`;const ro
 D.forEach((r,i)=>{{const d=document.createElement('div');d.className='row';d.id='r'+i;
 d.innerHTML=`<video controls preload="none" src="clips/${{r.clip_id}}.mp4"></video><div><b>${{r.file}}</b> <small>${{r.session}} | ${{r.source}}, conf ${{(+r.conf).toFixed(2)}} (${{r.level}})${{r.earlier?' | earlier label '+r.earlier:''}}</small><br>
 <b>${{r.proposed||'no proposal'}}</b> ${{ROMAN[r.proposed]||''}} <span class="ur">${{OFFICIAL[r.proposed]||''}}</span><br>
-<span class="wh">Whisper heard (draft): ${{r.whisper||'(nothing)'}}</span><br><span class="wh">on this speaker's lips (draft): ${{r.whisper_lip||'(nothing)'}}</span><br>
-<span class="flag">${{r.flags}}</span><br>
+<span class="wh">Whisper, whole clip (draft, basis of the proposal): ${{r.whisper||'(nothing)'}}</span><br>
+<span class="wh">Whisper, this speaker's lip window only (draft, cross-check): ${{r.whisper_lip||'(nothing)'}}</span><br>
+<span class="wh">Whisper, while the lips are still (draft, usually the off-camera prompt): ${{r.prompt||'(nothing)'}}</span><br>
+<span class="flag">${{r.flags}}</span><br>${{r.lip&&r.lip!=r.proposed?`<button onclick="useLip(${{i}})">Use ${{r.lip}} (lip window)</button> ${{ROMAN[r.lip]||''}} <span class="ur">${{OFFICIAL[r.lip]||''}}</span><br>`:''}}
 <button onclick="set(${{i}},'approve')">Approve</button> <button onclick="set(${{i}},'wrong_phrase')">Wrong phrase</button>
 <select id="p${{i}}" onchange="D[${{i}}].phrase=this.value;show(${{i}})">${{OPTS}}</select> <span class="ur" id="u${{i}}"></span>
  <button onclick="set(${{i}},'exclude')">Exclude</button> <input id="x${{i}}" placeholder="reason" oninput="D[${{i}}].reason=this.value">
  <button onclick="set(${{i}},'')">undo</button> <b id="s${{i}}"></b></div>`;
 rows.appendChild(d);document.getElementById('p'+i).value=r.phrase;document.getElementById('x'+i).value=r.reason;show(i);}});
+function useLip(i){{document.getElementById('p'+i).value=D[i].lip;D[i].phrase=D[i].lip;set(i,'wrong_phrase');}}
 function set(i,dec){{const r=D[i];if(dec=='wrong_phrase'&&!document.getElementById('p'+i).value){{alert('Pick the right phrase first');return;}}
 if(dec=='exclude'&&!document.getElementById('x'+i).value.trim()){{alert('Give a reason first');return;}}r.decision=dec;show(i);}}
 function show(i){{const r=D[i];const e=document.getElementById('r'+i);e.classList.toggle('done',r.decision=='approve');
@@ -287,8 +292,9 @@ def run_draft(cfg: dict, clips: list[dict], args) -> int:
         review_page(cfg, rows, set(golden), _by_clip(resolve_path(cfg, "label_review_csv")))
     elif rp.is_file():
         rp.unlink()
-    print(f"draft: {out} (+ .csv), {len(rows)} of {len(files)} files processed (proposals not shown until the golden set is labelled)")
-    if gp:
+    print(f"draft: {out} (+ .csv), {len(rows)} of {len(files)} files processed"
+          + ("" if blind_done else " (proposals not shown until the golden set is labelled)"))
+    if gp and not blind_done:
         spk = load_speakers(cfg)
         print(f"golden set: {len(golden)} clips from {len({next(r['session_id'] for r in rows if r['clip_id'] == g) for g in golden})} sessions, "
               f"{len({(spk.get(g) or {}).get('speaker_id') for g in golden} - {None})} speakers; "
@@ -326,6 +332,39 @@ def run_finalize(cfg: dict, clips: list[dict], dups: list[dict]) -> int:
     return 0
 
 
+def rule_scores(labels: list[dict], golden_ids: set[str], golden: dict[str, dict], draft: dict[str, dict]) -> list[str]:
+    """Both proposal rules, scored truthfully (D024):
+    - golden set: the ORIGINAL rule (lip window first) was scored blind; the WHOLE-CLIP rule was chosen after seeing the
+      golden set, so its golden score is NOT a blind score;
+    - independent check: both rules against Mahnoor's final labels of the other whole files (approved or corrected).
+      The review page showed the whole-clip proposal, which may pull answers towards it: also not fully blind."""
+    from .inspection_report import _md_table
+    def lip_rule(d: dict) -> str:    # original rule: filename label, else the lip-window transcript
+        return d.get("filename_phrase_id") or d.get("lip_phrase_id") or ""
+    def whole_rule(d: dict) -> str:  # current rule: filename label, else whole clip, else lip window
+        return d.get("filename_phrase_id") or d.get("whole_clip_phrase_id") or d.get("lip_phrase_id") or ""
+    out = []
+    done = sorted(g for g in golden_ids if golden.get(g, {}).get("phrase_id"))
+    if done:
+        a = sum(lip_rule(draft.get(g, {})) == golden[g]["phrase_id"] for g in done)
+        b = sum(whole_rule(draft.get(g, {})) == golden[g]["phrase_id"] for g in done)
+        out += [f"Golden set ({len(done)} whole files labelled blind by Mahnoor):", "",
+                f"- original rule (lip window first): **{a} of {len(done)}** - a blind score;",
+                f"- whole-clip rule (used since 2026-11-15): **{b} of {len(done)}** - NOT a blind score: this rule was chosen after "
+                "looking at the golden set.", ""]
+        out.append(_md_table(["clip_id", "Mahnoor (blind)", "original rule", "whole-clip rule"],
+                             [[g, golden[g]["phrase_id"], lip_rule(draft.get(g, {})), whole_rule(draft.get(g, {}))] for g in done]))
+    final = {r["clip_id"]: r["phrase_id"] for r in labels if r["approved_by"] and not r["excluded"] and r["phrase_id"]
+             and r["clip_id"] in draft and r["clip_id"] not in golden_ids}
+    if final:
+        a = sum(lip_rule(draft[c]) == p for c, p in final.items())
+        b = sum(whole_rule(draft[c]) == p for c, p in final.items())
+        out += ["", f"Independent check on the other {len(final)} whole files with a final label from Mahnoor's review: "
+                f"original rule **{a} of {len(final)}**, whole-clip rule **{b} of {len(final)}**. The review page showed the "
+                "whole-clip proposal, so this check is not fully blind either."]
+    return out or ["_No golden labels or reviewed labels yet._"]
+
+
 def write_label_report(cfg: dict, labels: list[dict], cov: dict, golden_ids: set[str], golden: dict[str, dict],
                        draft: dict[str, dict], roman: dict[str, str]) -> Path:
     from .inspection_report import _md_table
@@ -334,13 +373,7 @@ def write_label_report(cfg: dict, labels: list[dict], cov: dict, golden_ids: set
     st = Counter(("excluded" if r["excluded"] else "approved" if r["approved_by"] else "awaiting review", r["label_source"]) for r in labels)
     L = ["# Stage 3 labels", "", f"Generated {datetime.now(timezone.utc).isoformat(timespec='seconds')}. Urdu text: phrases.csv only.", "",
          "## 1. Status", "", _md_table(["status", "source", "clips"], [[a, b, n] for (a, b), n in sorted(st.items())])]
-    done = [g for g in golden_ids if golden.get(g, {}).get("phrase_id")]
-    if done:
-        hit = [g for g in done if draft.get(g, {}).get("proposed_phrase_id") == golden[g]["phrase_id"]]
-        L += ["", "## 2. Golden set (labelled blind by Mahnoor)", "", f"Automatic proposal = Mahnoor's blind label for **{len(hit)} of {len(done)}** "
-              f"clips ({len(hit) / len(done):.0%}).", ""]
-        L.append(_md_table(["clip_id", "Mahnoor", "automatic", "confidence"], [[g, golden[g]["phrase_id"], draft.get(g, {}).get("proposed_phrase_id"),
-                                                                                draft.get(g, {}).get("confidence")] for g in sorted(done)]))
+    L += ["", "## 2. How good are the automatic labels?", ""] + rule_scores(labels, golden_ids, golden, draft)
     sp, n = cov["speakers"], cfg["labels"]["min_speakers_per_phrase"]
     L += ["", "## 3. Clips per speaker", "", _md_table(["speaker", "clips"], [[s, cov["per_speaker"][s]] for s in sp]),
           "", "## 4. Clips per phrase and phrases x speakers", "",

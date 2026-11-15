@@ -144,6 +144,7 @@ Claude Code's Stage 1 report will add specifics. Baseline:
 - One phrase per clip, in sheet order; if you make a mistake, re-record and note it.
 - Upload the original file to Drive from the phone's gallery or by USB, never via WhatsApp (720p, 10x lower bitrate, irregular frame rate).
 - Each person in their own session; write the anonymous person ID, phrase ID and take for every clip on the sheet while recording.
+- Do not read the phrase aloud before the speaker says it. Show it on a card at camera height (next to the lens) instead; if someone must read it aloud, start the recording only AFTER the prompt. (Stage 3 found an off-camera voice reading almost every phrase first: the clips then contain the prompter's voice and frames where the speaker is only listening.)
 - More repetitions per phrase help results more than anything else (aim for 3-5 per speaker).
 
 ## Things only you can provide

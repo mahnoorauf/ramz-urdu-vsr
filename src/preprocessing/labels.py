@@ -256,35 +256,65 @@ def draft_clip(item: dict) -> dict:
     out["lip_sync"] = lip_sync(words, lip_iv, pad) if lip_iv else None
     regions = json.loads(item.get("speech_regions") or "[]")
     out["speech_outside_lips_s"] = speech_outside_lips(regions, lip_iv, pad) if lip_iv else None
-    w_prop = propose_phrase(out["whisper_lip_text"], phrases, lc["confidence"])
+    lip = propose_phrase(out["whisper_lip_text"], phrases, lc["confidence"])
     whole = propose_phrase(out["whisper_text"], phrases, lc["confidence"])
-    out.update({f"whisper_{k}": v for k, v in w_prop.items()})
-    out["whole_clip_phrase_id"], out["whole_clip_score"] = whole["phrase_id"], whole["score"]
-    flags = []
-    if whole["phrase_id"] and w_prop["phrase_id"] and whole["phrase_id"] != w_prop["phrase_id"] and whole["score"] >= cfg["segments"]["match"]["min_text_score"]:
-        flags.append(f"whole clip (incl. other voices) sounds like {whole['phrase_id']} ({whole['score']:.2f}), "
-                     f"this speaker's lip window like {w_prop['phrase_id']} ({w_prop['score']:.2f})")
+    # the prompt: words heard while this speaker's lips are still (usually the off-camera voice reading the phrase)
+    outside = [w for w in words if w not in lip_words(words, lip_iv, pad)] if lip_iv else []
+    out["prompt_text"] = " ".join(w["word"] for w in outside).strip()
+    prompt = propose_phrase(out["prompt_text"], phrases, lc["confidence"])
+    for name, prop in (("lip", lip), ("whole_clip", whole), ("prompt", prompt)):
+        out[f"{name}_phrase_id"], out[f"{name}_score"], out[f"{name}_confidence"] = prop["phrase_id"], prop["score"], prop["confidence"]
+    out.update(decide_label(fl, whole, lip, prompt, {
+        "has_lips": bool(lip_iv), "speech_outside_lips_s": out["speech_outside_lips_s"], "earlier": out["earlier_phrase_id"],
+        "lips_at_start": bool(lip_iv) and lip_iv[0][0] <= lc["cut_start_s"], "audio_flags": item.get("audio_flags") or ""},
+        lc, cfg["segments"]["match"]["min_text_score"]))
+    out["flags"] = "; ".join(out.pop("flag_list"))
+    return out
+
+
+def decide_label(fl: Optional[dict], whole: dict, lip: dict, prompt: dict, ctx: dict, lc: dict, min_text: float) -> dict:
+    """The proposal and its review flags (D024, revised 2026-11-15 after the golden set):
+      1. a label in the filename, else 2. the WHOLE-CLIP transcript's phrase (prompt + repeat: the phrase is heard twice),
+         else 3. the speaker's lip-window transcript.
+      The lip window is a cross-check: any disagreement with the proposal is flagged for review.
+      "Another voice" is flagged only when that voice does NOT clearly say the proposed phrase (an off-camera prompt that
+      reads the same phrase is the normal recording procedure here)."""
+    flags: list[str] = []
     if fl:
-        out.update(proposed_phrase_id=fl["phrase_id"], label_source="filename", confidence=1.0, level="high")
-        if w_prop["phrase_id"] and w_prop["phrase_id"] != fl["phrase_id"]:
-            flags.append(f"filename says {fl['phrase_id']}, Whisper says {w_prop['phrase_id']}")
+        out = {"proposed_phrase_id": fl["phrase_id"], "label_source": "filename", "basis": "filename", "confidence": 1.0, "level": "high"}
+    elif whole["phrase_id"]:
+        out = {"proposed_phrase_id": whole["phrase_id"], "label_source": "whisper", "basis": "whole clip",
+               "confidence": whole["confidence"], "level": whole["level"]}
+    elif lip["phrase_id"]:
+        out = {"proposed_phrase_id": lip["phrase_id"], "label_source": "whisper", "basis": "lip window",
+               "confidence": lip["confidence"], "level": lip["level"]}
+        flags.append("the whole-clip transcript matched no phrase: proposal from the lip window")
     else:
-        out.update(proposed_phrase_id=w_prop["phrase_id"], label_source="whisper", confidence=w_prop["confidence"], level=w_prop["level"])
-    if out["earlier_phrase_id"] and out["earlier_phrase_id"] != out["proposed_phrase_id"]:
-        flags.append(f"earlier confirmed label (2026-11-08) is {out['earlier_phrase_id']}, proposal is {out['proposed_phrase_id'] or 'none'}")
+        out = {"proposed_phrase_id": "", "label_source": "whisper", "basis": "none", "confidence": 0.0, "level": "none"}
+    pid = out["proposed_phrase_id"]
+    if fl and whole["phrase_id"] and whole["phrase_id"] != pid:
+        flags.append(f"filename says {pid}, the whole-clip transcript says {whole['phrase_id']}")
+    if lip["phrase_id"] and pid and lip["phrase_id"] != pid:
+        flags.append(f"cross-check: this speaker's lip window sounds like {lip['phrase_id']} ({lip['score']:.2f}), not {pid}")
+    if ctx.get("earlier") and ctx["earlier"] != pid:
+        flags.append(f"earlier confirmed label (2026-11-08) is {ctx['earlier']}, proposal is {pid or 'none'}")
     if out["level"] != "high":
         flags.append(f"{out['level']} confidence ({out['confidence']:.2f})")
-    if not lip_iv:
+    if not ctx.get("has_lips"):
         flags.append("no lip movement found: speech cannot be checked against the lips")
-    elif out["lip_sync"] is not None and out["lip_sync"] < lc["lip_sync_min"]:
-        flags.append(f"only {out['lip_sync']:.0%} of the whole-clip transcript lines up with this speaker's lips (label uses the lip window)")
-    if out["speech_outside_lips_s"] and out["speech_outside_lips_s"] > lc["background_speech_s"]:
-        flags.append(f"another voice (off camera or background): {out['speech_outside_lips_s']:.1f} s of speech while the lips are still")
-    if lip_iv and lip_iv[0][0] <= lc["cut_start_s"]:
+    other = ctx.get("speech_outside_lips_s") or 0.0
+    prompt_same = bool(prompt["phrase_id"]) and prompt["score"] >= min_text and prompt["phrase_id"] == pid
+    out["prompt_matches"] = prompt_same if other > lc["background_speech_s"] else None
+    if other > lc["background_speech_s"] and not prompt_same:
+        if prompt["phrase_id"] and prompt["score"] >= min_text:
+            flags.append(f"another voice says {prompt['phrase_id']} ({prompt['score']:.2f}) while the lips are still; proposal is {pid or 'none'}")
+        else:
+            flags.append(f"another voice: {other:.1f} s of speech while the lips are still, words unclear")
+    if ctx.get("lips_at_start"):
         flags.append("start may be cut off: lips already moving in the first frame")
-    if "beginning may be cut off" in (item.get("audio_flags") or ""):
+    if "beginning may be cut off" in ctx.get("audio_flags", ""):
         flags.append("start may be cut off: speech from the very start (audio)")
-    out["flags"] = "; ".join(flags)
+    out["flag_list"] = flags
     return out
 
 

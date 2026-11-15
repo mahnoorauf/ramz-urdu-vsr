@@ -73,6 +73,55 @@ def test_propose_phrase_scores_against_the_official_text():
     assert propose_phrase("", PHRASES, CFG["labels"]["confidence"])["level"] == "none"
 
 
+def _p(pid, score=0.9, level="high"):
+    return {"phrase_id": pid, "score": score, "confidence": score, "level": level, "margin": 0.3, "second_id": ""}
+
+
+NONE = {"phrase_id": "", "score": 0.0, "confidence": 0.0, "level": "none", "margin": 0.0, "second_id": ""}
+CTX = {"has_lips": True, "speech_outside_lips_s": 0.0, "earlier": "", "lips_at_start": False, "audio_flags": ""}
+
+
+def test_whole_clip_first_with_the_lip_window_as_cross_check():
+    from preprocessing.labels import decide_label
+    lc = CFG["labels"]
+    d = decide_label(None, _p("P13"), _p("P15", 0.6, "medium"), NONE, CTX, lc, 0.55)
+    assert (d["proposed_phrase_id"], d["basis"], d["label_source"]) == ("P13", "whole clip", "whisper")
+    assert any("cross-check" in f and "P15" in f for f in d["flag_list"])            # disagreement goes to review
+    agree = decide_label(None, _p("P13"), _p("P13"), NONE, CTX, lc, 0.55)
+    assert agree["flag_list"] == []
+    fallback = decide_label(None, NONE, _p("P07", 0.7, "medium"), NONE, CTX, lc, 0.55)
+    assert fallback["proposed_phrase_id"] == "P07" and fallback["basis"] == "lip window"
+    assert any("matched no phrase" in f for f in fallback["flag_list"])
+    named = decide_label({"phrase_id": "P02"}, _p("P03"), NONE, NONE, CTX, lc, 0.55)
+    assert named["label_source"] == "filename" and any("filename says P02" in f for f in named["flag_list"])
+
+
+def test_another_voice_flag_only_when_the_prompt_is_not_the_same_phrase():
+    from preprocessing.labels import decide_label
+    lc, ctx = CFG["labels"], {**CTX, "speech_outside_lips_s": 1.0}
+    same = decide_label(None, _p("P09"), _p("P09"), _p("P09"), ctx, lc, 0.55)
+    assert same["prompt_matches"] is True and not any("another voice" in f for f in same["flag_list"])
+    other = decide_label(None, _p("P09"), _p("P09"), _p("P12"), ctx, lc, 0.55)
+    assert other["prompt_matches"] is False and any("another voice says P12" in f for f in other["flag_list"])
+    unclear = decide_label(None, _p("P09"), _p("P09"), _p("P12", 0.3, "low"), ctx, lc, 0.55)
+    assert any("words unclear" in f for f in unclear["flag_list"])
+    quiet = decide_label(None, _p("P09"), _p("P09"), NONE, CTX, lc, 0.55)
+    assert quiet["prompt_matches"] is None and quiet["flag_list"] == []
+
+
+def test_both_rules_are_scored_and_the_whole_clip_score_is_marked_not_blind():
+    from preprocessing.labels_pages import rule_scores
+    draft = {"a": {"lip_phrase_id": "P01", "whole_clip_phrase_id": "P01"}, "b": {"lip_phrase_id": "P05", "whole_clip_phrase_id": "P02"},
+             "c": {"lip_phrase_id": "P03", "whole_clip_phrase_id": "P04"}, "d": {"lip_phrase_id": "P07", "whole_clip_phrase_id": "P07"}}
+    golden = {"a": {"phrase_id": "P01"}, "b": {"phrase_id": "P02"}}
+    labels = [{"clip_id": "c", "phrase_id": "P03", "approved_by": "Mahnoor", "excluded": 0},
+              {"clip_id": "d", "phrase_id": "P07", "approved_by": "Mahnoor", "excluded": 0}]
+    text = "\n".join(rule_scores(labels, {"a", "b"}, golden, draft))
+    assert "original rule (lip window first): **1 of 2** - a blind score" in text
+    assert "whole-clip rule (used since 2026-11-15): **2 of 2** - NOT a blind score" in text
+    assert "original rule **2 of 2**, whole-clip rule **1 of 2**" in text and "not fully blind" in text
+
+
 def test_golden_set_is_spread_over_sessions_reproducible_and_skips_known_labels():
     rows = [{"clip_id": f"{s}{i}", "session_id": s, "earlier_phrase_id": ""} for s in "abcde" for i in range(10)]
     rows.append({"clip_id": "known", "session_id": "a", "earlier_phrase_id": "P28"})
