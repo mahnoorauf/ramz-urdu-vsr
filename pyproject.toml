@@ -16,12 +16,12 @@ dependencies = [
     "pyarrow>=21,<22",                # pyarrow 22+ needs numpy 2 (see docs/DECISIONS.md D003)
     "pyyaml>=6",
     "tqdm>=4",
+    "faster-whisper==1.2.1",          # Stage 2 Silero VAD (bundled ONNX) and Stages 2b/3 Whisper; local only (D017, D018)
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=9"]
 demo = ["fastapi", "uvicorn", "python-multipart", "httpx"]   # mirrors src/demo/backend/requirements.txt
-labels = ["faster-whisper"]          # Stage 3 (Whisper large-v3, CPU int8)
 ml = ["torch"]                       # Stage 8 (CUDA build; install with approval)
 review = ["streamlit"]               # Stage 10
 

@@ -64,6 +64,13 @@ def test_sessions_split_on_gap_per_source_and_whatsapp_per_day():
     assert items[1]["gap_to_prev_s"] == 6.0 and items[0]["gap_to_prev_s"] is None
 
 
+def test_pilot_clips_join_the_session_of_the_device_that_filmed_them():
+    pixel = _it("PXL_20261106_131846619.TS.mp4")
+    pilot = {**_it("PXL_20261106_132137491.TS.mp4"), "name_type": "pixel", "source_type": "pilot"}
+    assign_sessions([pixel, pilot], gap_s=300)
+    assert pilot["session_id"] == pixel["session_id"] == "pixel_20261106_1318"
+
+
 def test_duplicates_point_to_the_first_copy_and_are_kept():
     items = [{"sha256": "a" * 64, "clip_id": "aaa"}, {"sha256": "b" * 64, "clip_id": "bbb"},
              {"sha256": "a" * 64, "clip_id": "aaa"}]

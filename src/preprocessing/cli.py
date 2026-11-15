@@ -6,7 +6,8 @@
 Stages (CLAUDE.md section 7):
     env          0  environment and versions report
     ingest       1  hash, probe, inspection contact sheets, REPORT.md
-    audio        2  16 kHz audio, speech start/end, sessions
+    audio        2  16 kHz audio, loudness, speech regions (VAD), sessions
+    segments    2b  long recordings -> one segment per phrase (table of time/frame ranges)
     label        3  speakers | draft | finalize | encode
     landmarks    4  cached face landmarks
     views        5  aligned crops (mouth, face, mouth_pretrained, landmarks) and trims
@@ -39,6 +40,7 @@ STAGES = {
     "env": (0, "environment and versions report"),
     "ingest": (1, "hash, probe and inspect every raw video"),
     "audio": (2, "extract audio, detect speech, group sessions"),
+    "segments": ("2b", "split long recordings into one segment per phrase (time ranges, no cutting)"),
     "label": (3, "speakers, Whisper draft labels, finalize, encodings"),
     "landmarks": (4, "cache face landmarks per clip"),
     "views": (5, "align, crop, build views and trims"),
@@ -191,6 +193,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.stage == "ingest":
         from .inventory import run as run_ingest
         return run_ingest(cfg, args)
+
+    if args.stage == "audio":
+        from .audio import run as run_audio
+        try:
+            return run_audio(cfg, args)
+        except FileNotFoundError as e:
+            print(f"audio: {e}", file=sys.stderr)
+            return 1
+
+    if args.stage == "segments":
+        from .segments import run as run_segments
+        try:
+            return run_segments(cfg, args)
+        except FileNotFoundError as e:
+            print(f"segments: {e}", file=sys.stderr)
+            return 1
 
     num, text = STAGES[args.stage]
     what =f"{args.stage} {args.step}" if args.stage == "label" else args.stage

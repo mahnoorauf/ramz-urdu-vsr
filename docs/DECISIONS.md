@@ -102,3 +102,38 @@ Every non-obvious choice in the Ramz pipeline. Format: Decision / Why / Alternat
 - **Alternatives:** trust the Drive folder (it changed silently); commit the inventory (it holds face measurements and is regenerated often).
 - **Effect on results:** every experiment can name the exact set of videos it used; lost or replaced files are caught by a git diff.
 - **Say it:** "We keep a fingerprint list of every video in version control, so we always know exactly which recordings exist and notice if one disappears."
+
+## D016. The blur score never excludes a clip; Stage 6 replaces it
+- **Decision:** the Stage 1 mouth sharpness (variance of the Laplacian on the raw frame) stays in the inventory and in the report as information only. No stage may drop, down-weight or move a clip to another split because of it. In Stage 6 it is replaced by a per-speaker measure computed on the ALIGNED mouth crop (same size and position for every clip), e.g. each clip's lip-edge sharpness relative to that speaker's own median.
+- **Why:** Stage 1 showed the raw score measures skin texture more than focus (D011): 11 of the 15 "blurriest" clips are one smooth-skinned, in-focus speaker. A fixed threshold would remove a person, not blurry clips, and bias the speaker mix and the beard analysis.
+- **Alternatives:** a global threshold on the raw score (biased); no blur check at all (misses real motion blur).
+- **Effect on results:** no clips lost to a false blur flag; real blur is still caught in Stage 6, where crops are comparable.
+- **Say it:** "Our first blur score mostly reacted to beards, so it never removes anything; the real check compares each clip only with the same speaker's other clips."
+
+## D017. Silero is the speech detector; the energy detector stays as a second opinion (amends D005)
+- **Decision:** Stage 2 speech regions come from the Silero VAD, a small neural model shipped inside faster-whisper as ONNX and run locally on the CPU (no download, nothing leaves the machine). The energy detector from the 2026-11-08 pipeline is still computed and stored (`energy_regions`). A "speech at the very start/end, may be cut off" flag needs BOTH detectors to agree. `audio.vad: energy` switches back.
+- **Why:** measured on the pilot: on the quiet long recording the energy detector found 9 speech bursts, Silero 21 that line up with the lip movement; on outdoor clips the energy detector only caught the first loud burst. Silero alone over-extends into background noise (57 "speech to the end" flags; only 4 confirmed by energy).
+- **Alternatives:** energy only (misses quiet speech); webrtcvad (another dependency, weaker than Silero); a Whisper-based VAD (slow).
+- **Effect on results:** better speech timing and phrase segmentation; Stage 5 still combines audio with lip movement for the final trim.
+- **Say it:** "A small neural speech detector, running on our own computer, finds when people speak; a simple loudness check confirms the edges."
+- **Report impact:** if the report says speech is found by an energy threshold, say "a neural voice-activity detector (Silero) with an energy check".
+
+## D018. Whisper model by machine: large-v3 where it fits, `small` drafts marked for re-checking
+- **Decision:** `whisper.use: auto` picks large-v3 when the machine has at least `model_min_ram_gb` (12 GB) of RAM and the draft model (`small`) otherwise. Every transcript and segment made with the draft carries `needs_recheck = true`; re-run with `--force` on the lab PC (31.7 GB) before labels are final.
+- **Why:** Machine 2 has 7.8 GB in total and only ~1.1 GB free with a browser and VS Code open; large-v3 at int8 needs about 3 GB on its own. Measured here: `small` peaks at 0.7 GB and transcribed the 80 s recording in 36 s.
+- **Alternatives:** large-v3 with paging (very slow, can freeze the laptop); medium or large-v3-turbo (~1.5 GB downloads, not yet approved).
+- **Effect on results:** drafts are good enough to propose labels (28/30 high-confidence segments in recording A) but every label is still checked by a person and re-checked with large-v3.
+- **Say it:** "On the small laptop we used a smaller speech recogniser for first drafts and re-checked them with the large model on the lab computer."
+
+## D019. Long recordings: sheet-order alignment, per-segment transcripts, segment clip_ids from content + time
+- **Decision:** (1) utterances from Silero regions (lip movement leads when SNR < 15 dB); Whisper word times only fill gaps. (2) Each utterance is transcribed on its own (per-segment Whisper with repetition guards), not cut out of a whole-file transcript. (3) Proposals align the utterances to the recording-sheet order (P01..P30) by dynamic programming that allows missing phrases and extra takes; the order is dropped if confident transcripts contradict it. Missing phrases are reported, never filled in. (4) A segment's clip_id = sha256 of "<parent sha256>|<padded start ms>|<padded end ms>" (first 12 hex); readable segment_id = `<parent clip_id>_s<nn>`. (5) `data/manifests/clips.parquet` lists every clip for later stages: whole files plus segments; a segmented parent is not used itself.
+- **Why:** whole-file Whisper merged 7 phrases into one 20 s segment and its word times drifted, which put boundaries in the middle of phrases; per-segment transcription fixed every boundary in recording A (30/30 phrases, in order). Both long recordings follow the sheet order, which resolves Whisper's spelling errors ("کیتا بلاو" -> kitab lao). Content+time ids stay stable while the boundaries do not change and change when they do, so cached outputs never mix.
+- **Alternatives:** whole-file transcript with word times (drifts); text-only matching (weak for a small model); numbering segments only (orphaned caches when boundaries move).
+- **Effect on results:** 47 segments become normal clips (30 from A, 17 from B) without cutting or re-encoding the originals; labels wait for Mahnoor's approval in `data/metadata/segment_labels.csv`.
+- **Say it:** "The two long videos were split by detecting each spoken phrase, and every piece was matched to the phrase list in the order it was read; a person approves each label."
+
+## D020. Capture sessions are per recording device
+- **Decision:** sessions group files of one DEVICE (`name_type`, what the filename says: pixel, other_phone, whatsapp) by capture-time gap, not of one source folder. The pilot clips (source `pilot`, filmed by the Pixel) therefore join the Pixel sessions they were recorded in (`pixel_20261106_1318` and `1324`).
+- **Why:** the pilot clips were recorded in the same sittings as the Drive clips of the same people; separate `pilot_*` sessions hid that. The manifest diff shows the change (6 rows, session column only).
+- **Effect on results:** none on accuracy; Stage 3 sees each sitting as one group.
+- **Say it:** "Recordings made on the same phone in one sitting are grouped together, wherever the file was stored."

@@ -52,7 +52,7 @@ def test_extra_folder_files_get_their_source_and_the_main_copy_stays_the_origina
     assert a_pilot["name_type"] == "pixel"                       # the filename still says what the phone was
     assert a_raw["duplicate_of"] is None and a_pilot["duplicate_of"] == a_raw["clip_id"]
     p = by[("pilot", "PXL_20261106_132659590.TS.mp4")]
-    assert p["session_id"].startswith("pilot_20261106") and p["capture_time"] is not None
+    assert p["session_id"].startswith("pixel_20261106") and p["capture_time"] is not None   # joins the device that filmed it
     assert all(it["rel_path"].endswith(f"{Path(it['path']).parent.name}/{it['filename']}") for it in items)
 
 
@@ -68,7 +68,10 @@ def test_manifest_has_one_row_per_file_and_no_media_or_measurements(two_folders)
     assert {r["source_type"] for r in rows} == {"pixel", "whatsapp", "pilot"}
     assert next(r for r in rows if "WA0054" in r["rel_path"])["capture_time"] == ""  # WhatsApp: date only
     _, again = write_raw_manifest(items, cfg)
-    assert is_identical(again)                                   # unchanged folders -> identical manifest
+    assert is_identical(again) and again["details_changed"] == []   # unchanged folders -> identical manifest
+    items[0]["session_id"] = "pixel_20990101_0000"
+    _, moved = write_raw_manifest(items, cfg)
+    assert is_identical(moved) and moved["details_changed"] == [items[0]["rel_path"]]   # same files, new details
 
 
 def test_deleting_or_renaming_a_raw_file_shows_up_against_the_previous_manifest(two_folders):

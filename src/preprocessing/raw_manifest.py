@@ -50,7 +50,14 @@ def write_raw_manifest(items: Iterable[dict], cfg: dict) -> tuple[Path, Optional
         w = csv.DictWriter(f, fieldnames=COLUMNS, lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
-    return path, (compare(rows, previous) if previous is not None else None)
+    if previous is None:
+        return path, None
+    diff = compare(rows, previous)
+    old = {r.get("rel_path"): r for r in previous}
+    diff["details_changed"] = sorted(
+        r["rel_path"] for r in rows if r["rel_path"] in old and r["sha256"] == old[r["rel_path"]]["sha256"]
+        and any(str(r[c]) != str(old[r["rel_path"]].get(c, "")) for c in COLUMNS))
+    return path, diff
 
 
 # ----------------------------------------------------------------------------- read

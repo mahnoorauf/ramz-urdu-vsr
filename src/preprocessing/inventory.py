@@ -80,11 +80,13 @@ def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
 
 # ----------------------------------------------------------------------------- sessions
 def assign_sessions(items: list[dict], gap_s: float) -> None:
-    """Provisional capture sessions, per source_type: a gap > gap_s starts a new session.
-    Files without a time of day (WhatsApp) are grouped per date. Adds session_id, gap_to_prev_s."""
+    """Provisional capture sessions, per recording DEVICE (`name_type`, i.e. what the filename says; falls
+    back to source_type): a gap > gap_s starts a new session. So pilot clips filmed by the Pixel join the
+    Pixel session they were recorded in. Files without a time of day (WhatsApp) are grouped per date.
+    Adds session_id, gap_to_prev_s."""
     by_source: dict[str, list[dict]] = {}
     for it in items:
-        by_source.setdefault(it["source_type"], []).append(it)
+        by_source.setdefault(it.get("name_type") or it["source_type"], []).append(it)
     for source, group in by_source.items():
         timed = sorted((it for it in group if it.get("capture_time")), key=lambda it: (it["capture_time"], it["filename"]))
         prev, sid = None, None
@@ -500,7 +502,9 @@ def run(cfg: dict, args) -> int:
         if mdiff is None:
             print(f"raw manifest: {mpath} written ({len(items)} files, first time)")
         elif is_identical(mdiff):
-            print(f"raw manifest: {mpath} unchanged ({len(items)} files)")
+            ch = mdiff.get("details_changed") or []
+            print(f"raw manifest: {mpath} file set unchanged ({len(items)} files)"
+                  + (f"; details changed for {len(ch)} file(s), e.g. {ch[0]} (session/time/duplicate columns)" if ch else ""))
         else:
             print(f"raw manifest: {mpath} CHANGED since the last run (raw data is add-only; explain this in the commit):")
             print(format_diff(mdiff, "now", "previous manifest"))

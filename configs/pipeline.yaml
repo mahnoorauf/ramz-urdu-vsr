@@ -24,6 +24,16 @@ paths:
   inspection_cache: data/interim/inspection           # Stage 1 per-clip records + thumbnails (faces!)
   inspection_reports: reports/inspection              # REPORT.md, sheets/ (faces!)
   face_model: .cache/models/face_landmarker.task      # MediaPipe model file (downloaded once)
+  audio_dir: data/interim/audio                       # Stage 2: <clip_id>.wav (16 kHz mono) + .json + _env.npy (voices!)
+  manifest_audio: data/manifests/manifest_audio.parquet   # Stage 2 table (+ .csv)
+  sessions_reports: reports/sessions                  # Stage 2 REPORT.md + sheets/ (faces!)
+  segments_dir: data/interim/segments                 # Stage 2b: review clips, lip tracks, review page (faces, voices!)
+  transcripts_dir: data/interim/transcripts           # Whisper output per clip and model (local only)
+  segments_table: data/manifests/segments.parquet     # Stage 2b table (+ .csv): frame/time ranges into the originals
+  segments_review_csv: data/manifests/segments_review.csv   # Stage 2b draft labels for review
+  segment_labels: data/metadata/segment_labels.csv    # COMMITTED: segment labels approved by Mahnoor
+  clips_table: data/manifests/clips.parquet           # every clip for later stages: whole files + segments
+  whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
 
 ingest:                                  # Stage 1
   video_extensions: [".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".3gp"]
@@ -63,27 +73,81 @@ decode:                                  # Stages 1, 4, 9
 
 audio:                                   # Stage 2 (QC/trim/labelling only, never a model input)
   sample_rate: 16000
-  window_s: 0.05
-  floor_percentile: 10
+  window_s: 0.05                         # energy VAD window
+  floor_percentile: 10                   # noise floor = this percentile of window levels
   speech_db_above_floor: 12              # from ingest.py
-  min_dynamic_range_db: 15               # from ingest.py
-  bridge_gap_windows: 4                  # from ingest.py
-  min_segment_windows: 3                 # from ingest.py
+  min_dynamic_range_db: 15               # from ingest.py: below this no speech is claimed
+  bridge_gap_windows: 4                  # from ingest.py: join speech runs separated by <= this many windows
+  min_segment_windows: 3                 # from ingest.py: drop speech runs shorter than this
+  vad: silero                            # silero (neural, local ONNX inside faster-whisper; D017) | energy
+  silero:
+    threshold: 0.5                       # speech probability
+    min_silence_ms: 300                  # a pause shorter than this does not end a region
+    min_speech_ms: 150
+  clip_level: 0.999                      # |sample| >= this (of full scale) counts as clipped
+  envelope_hop_s: 0.01                   # log-energy envelope used to compare takes (WhatsApp vs originals)
 
-sessions:                                # Stage 2
-  session_gap_s: 120                     # placeholder (same as ingest.py); set from the gap distribution
+audio_flags:                             # Stage 2 report only (placeholders; flags never fail or drop a clip)
+  quiet_lufs_below: -40                  # integrated loudness (ITU-R BS.1770, mono 16 kHz)
+  low_snr_db_below: 15                   # speech level minus noise floor
+  clipping_fraction_above: 0.001
+  min_edge_s: 0.05                       # speech within 0.05 s of the start/end: the phrase may be cut off ...
+  edge_energy_s: 0.10                    # ... but only when the energy VAD also has speech within this of the edge
+                                         # (the wanted 0.5 s closed-mouth lead-in, quality.min_lead_in_s, is reported as a statistic)
+  same_take_corr: 0.90                   # envelope correlation at/above this = probably the same recording
+  sheet:
+    clips_per_page: 24
+    columns: 6
+    tile_w: 150
+    tile_h: 266
+    env_h: 46
+    label_h: 30
 
-whisper:                                 # Stage 3, local only
-  model: large-v3
+sessions:                                # Stages 1-2 (provisional groups; never speaker IDs)
+  session_gap_s: 120                     # placeholder (same as ingest.py); Stage 2 reports the gap distribution
+  gap_candidates_s: [30, 60, 90, 120, 180, 300]   # Stage 2 shows the session count for each
+  script_size: 30                        # phrases on the recording sheet: session sizes are compared with N x this
+
+whisper:                                 # Stages 2b, 3; local only (D018)
+  model: large-v3                        # target model for final labels (~3 GB download, ~3 GB RAM at int8)
+  draft_model: small                     # used where large-v3 does not fit; results marked needs_recheck
+  use: auto                              # auto (by total RAM) | model | draft
+  model_min_ram_gb: 12                   # auto: total RAM below this -> draft_model (Machine 2 has 7.8 GB)
   device: cpu
   compute_type: int8
+  cpu_threads: 4
   language: ur
   beam_size: 5
+  segment:                               # per-segment transcription (one short phrase)
+    max_new_tokens: 24
+    no_repeat_ngram_size: 2              # stops "word word word ..." loops on short, quiet audio
 
 labels:                                  # Stage 3
   min_score: 0.75                        # from label_clips.py: flag below this
   min_margin: 0.10                       # from label_clips.py: flag when best and second best are this close
   take_prefix: T                         # label_name S01_P01_T1
+
+segments:                                # Stage 2b (long recordings -> one segment per phrase; placeholders)
+  min_pause_s: 0.45                      # a pause at least this long separates two utterances
+  min_utt_s: 0.35                        # shorter utterances are dropped
+  max_utt_s: 4.0                         # longer ones are split at their quietest point
+  quiet_snr_db: 15                       # below this SNR, lip movement leads the segmentation
+  word_min_prob: 0.3                     # Whisper words below this probability are ignored
+  lips:
+    fps: 25
+    width: 480                           # lip tracking runs on a downscaled copy
+    open_rel: 0.25                       # moving = opening > closed + this x (open - closed)
+    min_run_s: 0.2
+    bridge_s: 0.3
+    smooth: 3
+  match:
+    script_column: in_30_phrase_script   # phrases.csv column marking the recording sheet (its row order = sheet order)
+    min_text_score: 0.55                 # similarity counted as a confident text match
+    min_confident: 5                     # confident matches needed to test the sheet order
+    skip_penalty: 0.15                   # alignment cost of a missing phrase or an extra utterance
+  confidence: {high: 0.75, medium: 0.5}
+  review: {height: 480, crf: 26, audio_kbps: 96}
+  sheet: {rows_per_page: 10, thumb_h: 120}
 
 landmarks:                               # Stage 4
   max_gap_frames: 5

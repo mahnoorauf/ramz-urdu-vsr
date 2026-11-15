@@ -108,6 +108,8 @@ def render_sheets(rows: list[dict], cfg: dict, flags: dict[str, list[str]]) -> l
     cache = resolve_path(cfg, "inspection_cache")
     out_dir = resolve_path(cfg, "inspection_reports") / "sheets"
     out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob("*.png"):   # sessions can be renamed (e.g. D020); never leave stale sheets behind
+        old.unlink()
     k = len(cfg["ingest"]["inspection_frames"])
     lh, cols, per = sh["label_h"], sh["columns"], sh["clips_per_page"]
     written = []
