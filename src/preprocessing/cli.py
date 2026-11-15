@@ -213,6 +213,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"audio: {e}", file=sys.stderr)
             return 1
 
+    if args.stage == "label":
+        from .labels_pages import run as run_label
+        try:
+            return run_label(cfg, args)
+        except FileNotFoundError as e:
+            print(f"label: {e}", file=sys.stderr)
+            return 1
+
     if args.stage == "segments":
         from .segments import run as run_segments
         try:

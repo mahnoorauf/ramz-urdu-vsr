@@ -6,4 +6,4 @@
 
 | `labels_auto.csv` | Whisper `small` draft labels of the 6 pilot clips from `src/preprocessing/label_clips.py` (2026-11-08), including a `whisper_text` column with Whisper's own Urdu spelling. Moved here on 2026-11-15: Whisper output is a draft and must not sit next to the official text in `data/metadata/` (CLAUDE.md hard rule 15). | `data/metadata/labels.csv` (confirmed labels); Whisper drafts now go to `data/interim/transcripts/`. |
 
-`labels.csv` (the confirmed labels of the same 6 clips) stays in `data/metadata/` until Stage 3 replaces it; then it moves here too.
+| `labels.csv` | The 6 pilot clips' labels (S01/S02 x P28-P30, columns file, speaker, phrase_id, take) confirmed by Mahnoor on 2026-11-08. Moved here when Stage 3 began (2026-11-15); Stage 3 reads them as earlier confirmed labels and flags any clip where Whisper disagrees. Their S01/S02 are the OLD pilot speaker numbers, not the Stage 3 speaker IDs. | `data/metadata/labels.csv` (Stage 3 final labels). |

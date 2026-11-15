@@ -150,3 +150,22 @@ Every non-obvious choice in the Ramz pipeline. Format: Decision / Why / Alternat
 - **Why:** her notes are free text; the pipeline needs an explicit, checkable decision per segment, and her original file must stay as she saved it.
 - **Effect on results:** 42 of 47 segments are labelled clips for training; 2 excluded; 3 wait for her answer and are not used until then.
 - **Say it:** "The reviewer's notes were turned into one clear decision per clip, and her original file was kept unchanged."
+
+## D023. Speaker IDs are assigned by Mahnoor; the pipeline only suggests one ID per session
+- **Decision:** `ramz label speakers` builds a local page (one thumbnail per clip in use, grouped by device and session) pre-filled with ONE suggested ID per capture session (S01.. in capture order, WhatsApp last). Mahnoor sets the real IDs (one ID per person across files, WhatsApp, pilot clips and segments), optionally gender / beard / glasses, and saves `data/metadata/speakers.csv` (one row per clip, attributes repeated per row and checked for consistency). Byte-duplicate files inherit their original's speaker.
+- **Why:** sessions are not speakers (D010: one session holds 3 people, one person spans 2 sessions, WhatsApp takes belong to a Pixel speaker); identity is a human judgement and the speaker-independent evaluation depends on it.
+- **Effect on results:** correct speaker-disjoint splits; attributes allow the beard / gender analyses.
+- **Say it:** "A person, not the software, decided who is who; the software only grouped the clips by recording session to make that quick."
+
+## D024. Whole-file labels: Whisper on the speaker's own lip window, checked against other voices
+- **Decision:** for each whole file, the label proposal comes from (1) a label in the filename if the name carries one (none of the current names do), else (2) local Whisper run ONLY on the stretch where this speaker's lips move (lip movement from MediaPipe, padded 0.25 s), matched against phrases.csv with a confidence (0.7 x similarity + 0.3 x margin). The whole-clip transcript is kept as a draft. Flags: low/medium confidence, a different earlier confirmed label (2026-11-08 pilot), the whole clip sounding like another phrase than the lip window, another voice speaking while the lips are still, start cut off (lips moving in the first frame or speech from the first sample). Every Whisper label is `needs_large_v3_check`.
+- **Why:** the pilot showed an off-camera voice reading the phrase aloud before the speaker repeats it; whole-clip Whisper transcribed only that voice for one clip (0% of its words on the speaker's lips). Transcribing the lip window labels what the person in the video said.
+- **Alternatives:** whole-clip transcript (labels the prompter); Silero regions only (they include the prompter and room voices).
+- **Effect on results:** labels follow the visible speaker; clips with competing voices are reviewed by a person.
+- **Say it:** "We only listened to the part of each clip where the person on screen moves their lips, so someone speaking in the background could not set the label."
+
+## D025. Golden set, label review and the final labels.csv
+- **Decision:** 20 whole files (seeded, spread round-robin over sessions, excluding clips with an earlier confirmed label) are labelled BLIND by Mahnoor on `golden.html` (no proposal, no file name) and do not appear on the review page; the agreement with the automatic proposals is reported. All other whole files go through `review.html` (approve / wrong phrase / exclude with reason, flagged first). `data/metadata/labels.csv` (one row per clip in use: clip_id, parent_clip_id, speaker_id, phrase_id, take, label_source = filename / whisper / segment_review / manual, confidence, approved_by, excluded, exclude_reason, needs_large_v3_check) is written by `ramz label finalize` from speakers.csv, the segment review, label_review.csv and golden_labels.csv. Unreviewed clips have an empty approved_by and are not used for training.
+- **Why:** an honest error rate of the automatic labels needs labels made without seeing them; every training label must be approved by a person (hard rule 2).
+- **Effect on results:** known label accuracy; no unapproved label reaches training.
+- **Say it:** "Twenty clips were labelled blind to measure how often the automatic labels were right, and a person approved every label used for training."

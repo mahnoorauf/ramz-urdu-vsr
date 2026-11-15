@@ -35,6 +35,13 @@ paths:
   segment_decisions: data/metadata/segment_label_decisions.csv   # COMMITTED: that review interpreted per segment (approved/excluded/ask, trims)
   phrases_lock: data/metadata/phrases_urdu.lock.json  # COMMITTED: hash of the approved official Urdu text (hard rule 15)
   clips_table: data/manifests/clips.parquet           # every clip for later stages: whole files + segments
+  labels_dir: data/interim/labels                     # Stage 3 pages, thumbnails, review clips (faces, voices!)
+  labels_draft: data/manifests/labels_draft.parquet   # Stage 3 automatic label proposals for the whole files (+ .csv)
+  speakers_csv: data/metadata/speakers.csv            # COMMITTED: speaker ID per clip (+ gender/beard/glasses), saved by Mahnoor
+  label_review_csv: data/metadata/label_review.csv    # COMMITTED: Mahnoor's label review (approve / wrong phrase / exclude)
+  golden_csv: data/metadata/golden_labels.csv         # COMMITTED: Mahnoor's blind labels of the golden set
+  labels_csv: data/metadata/labels.csv                # COMMITTED: final labels of every clip in use
+  legacy_labels: data/metadata/legacy/labels.csv      # the 6 pilot labels confirmed on 2026-11-08
   whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
 
 ingest:                                  # Stage 1
@@ -128,6 +135,16 @@ labels:                                  # Stage 3
   min_score: 0.75                        # from label_clips.py: flag below this
   min_margin: 0.10                       # from label_clips.py: flag when best and second best are this close
   take_prefix: T                         # label_name S01_P01_T1
+  filename_patterns:                     # a filename that matches carries its own label (none of the current names do)
+    - '(?:^|_)S(?P<speaker>\d{2})_P(?P<phrase>\d{2})(?:_T(?P<take>\d+))?'
+  lip_pad_s: 0.25                        # a word counts as this speaker's if it lies within this of their lip movement
+  lip_sync_min: 0.6                      # share of transcribed speech time inside lip movement; below = not trusted
+  background_speech_s: 0.5               # Silero speech outside this speaker's lip movement longer than this -> background voice
+  cut_start_s: 0.10                      # lips already moving within this of the first frame -> start may be cut off
+  confidence: {high: 0.75, medium: 0.5}
+  golden_n: 20                           # clips labelled blind by Mahnoor to measure the automatic labels
+  min_speakers_per_phrase: 3             # report phrases recorded by fewer speakers
+  review: {height: 480, crf: 26, audio_kbps: 96}
 
 segments:                                # Stage 2b (long recordings -> one segment per phrase; placeholders)
   min_pause_s: 0.45                      # a pause at least this long separates two utterances
