@@ -219,6 +219,7 @@ encodings:                               # Stage 3 step 6 (ids are never renumbe
   word_separator: "|"
   phoneme_word_separator: true           # put the word separator between words in phoneme sequences too
   strip_diacritics: true                 # drop combining marks (the official text has none today)
+  phoneme_approval_set: sheet30          # --approve-phonemes approves the words of these phrases; others stay provisional
 
 ctc:                                     # Stage 3 feasibility check
   downsample_factor: 1                   # set to the real model stride later

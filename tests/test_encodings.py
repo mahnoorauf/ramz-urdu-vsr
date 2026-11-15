@@ -84,10 +84,28 @@ def test_committed_lexicon_matches_phrases_csv():
     lex = load_lexicon(resolve_path(CFG, "lexicon_csv"))
     assert check_lexicon(lex, PHRASES) == []
     lock = resolve_path(CFG, "lexicon_lock")
-    if lock.is_file():                                     # once approved, any change to the phonemes must be re-approved
-        assert json.loads(lock.read_text(encoding="utf-8"))["sha256"] == lexicon_hash(lex)
+    if lock.is_file():                                     # once approved, any change to an APPROVED phoneme must be re-approved
+        assert json.loads(lock.read_text(encoding="utf-8"))["sha256"] == lexicon_hash(lex, only_approved=True)
+        from preprocessing.encodings import approval_words
+        sheet = approval_words(CFG, PHRASES)
+        assert {w for w, r in lex.items() if r["status"] == "approved"} == sheet          # every word of P01-P30
+        assert all(r["status"] == "provisional" for w, r in lex.items() if w not in sheet)  # P31-P40 only: not locked
+        assert "izafat" in lex["barah"]["note"]
     else:
         assert {r["status"] for r in lex.values()} == {"draft"}
+
+
+def test_provisional_phonemes_can_change_without_breaking_the_lock():
+    lex = load_lexicon(resolve_path(CFG, "lexicon_csv"))
+    if not any(r["status"] == "provisional" for r in lex.values()):
+        pytest.skip("no provisional words")
+    before = lexicon_hash(lex, only_approved=True)
+    word = next(w for w, r in lex.items() if r["status"] == "provisional")
+    changed = {**lex, word: {**lex[word], "phonemes": lex[word]["phonemes"] + " a"}}
+    assert lexicon_hash(changed, only_approved=True) == before
+    approved = next(w for w, r in lex.items() if r["status"] == "approved")
+    changed = {**lex, approved: {**lex[approved], "phonemes": lex[approved]["phonemes"] + " a"}}
+    assert lexicon_hash(changed, only_approved=True) != before
 
 
 # ----------------------------------------------------------------------------- encodings
@@ -114,7 +132,7 @@ def test_committed_encodings_are_reproducible_from_phrases_csv_and_the_lexicon()
     assert set(enc["vocab_char"]) - set(SPECIALS) - {"|"} == official_chars      # characters only from phrases.csv
     assert set(enc["vocab_word"]) - set(SPECIALS) == {w for p in PHRASES for w in p["urdu"].split()}
     m = json.loads((ENC / "manifest.json").read_text(encoding="utf-8"))
-    assert m["phonemes_status"] in ("draft", "approved") and len(m["content_hash"]) == 16
+    assert (m["phonemes_status"] in ("draft", "approved") or m["phonemes_status"].startswith("approved for ")) and len(m["content_hash"]) == 16
 
 
 def test_ctc_window_uses_the_speakers_lip_movement_only():

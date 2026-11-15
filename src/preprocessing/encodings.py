@@ -99,8 +99,17 @@ def write_lexicon(path: Path, rows: list[dict]) -> None:
         w.writerows(rows)
 
 
-def lexicon_hash(lex: dict[str, dict]) -> str:
-    return hashlib.sha256("\n".join(f"{k}\t{lex[k]['phonemes']}" for k in sorted(lex)).encode("utf-8")).hexdigest()
+def lexicon_hash(lex: dict[str, dict], only_approved: bool = False) -> str:
+    """sha256 over 'roman TAB phonemes' lines; with only_approved, over the approved words only (the locked part)."""
+    keys = sorted(k for k in lex if not only_approved or lex[k]["status"] == "approved")
+    return hashlib.sha256(chr(10).join(f"{k}{chr(9)}{lex[k]['phonemes']}" for k in keys).encode("utf-8")).hexdigest()
+
+
+def approval_words(cfg: dict, phrases: list[dict]) -> set[str]:
+    """Words whose phonemes are approved together: every word of the phrases in `encodings.phoneme_approval_set`
+    (the recorded 30-phrase sheet). Words only in other phrases stay provisional until those phrases are recorded."""
+    spec = cfg["labels"]["phrase_sets"][cfg["encodings"]["phoneme_approval_set"]]
+    return {w for p in phrases if (p.get(spec["column"]) or "").strip() == str(spec["value"]) for w in p["roman"].lower().split()}
 
 
 def check_lexicon(lex: dict[str, dict], phrases: list[dict]) -> list[str]:
@@ -266,18 +275,27 @@ def run(cfg: dict, args) -> int:
         return 1
     lock_path = resolve_path(cfg, "lexicon_lock")
     if getattr(args, "approve_phonemes", False):
-        for r in lex.values():
-            r["status"] = "approved"
+        words = approval_words(cfg, phrases)
+        for k, r in lex.items():
+            r["status"] = "approved" if k in words else "provisional"
         write_lexicon(lp, [lex[k] for k in sorted(lex)])
-        lock_path.write_text(json.dumps({"sha256": lexicon_hash(lex), "words": len(lex), "status": "approved",
-                                         "approved_by": getattr(args, "by", "") or "", "date": date.today().isoformat()}, indent=1) + "\n",
-                             encoding="utf-8")
-        print(f"  phonemes approved and locked ({len(lex)} words)")
+        lock_path.write_text(json.dumps({"sha256": lexicon_hash(lex, only_approved=True), "approved_words": len(words),
+                                         "provisional_words": len(lex) - len(words),
+                                         "phrase_set": cfg["encodings"]["phoneme_approval_set"], "status": "approved",
+                                         "approved_by": getattr(args, "by", "") or "", "date": date.today().isoformat()},
+                                        indent=1) + chr(10), encoding="utf-8")
+        print(f"  phonemes approved and locked for {len(words)} words; {len(lex) - len(words)} words stay provisional")
     lock = json.loads(lock_path.read_text(encoding="utf-8")) if lock_path.is_file() else None
-    if lock and lock["sha256"] != lexicon_hash(lex):
-        print("label encode: lexicon.csv changed since its phonemes were approved; re-approve with --approve-phonemes")
+    if lock and lock["sha256"] != lexicon_hash(lex, only_approved=True):
+        print("label encode: approved phonemes in lexicon.csv changed since they were locked; re-approve with --approve-phonemes")
         return 1
-    status = "approved" if lock else "draft"
+    approved = {k for k, r in lex.items() if r["status"] == "approved"}
+    if not lock:
+        status = "draft"
+    elif approved == set(lex):
+        status = "approved"
+    else:
+        status = f"approved for {len(approved)} words (the 30-phrase sheet), provisional for {len(lex) - len(approved)}"
     out = resolve_path(cfg, "encodings_dir")
     enc = build_encodings(cfg, phrases, lex, read_existing(out))
     from .urdu import urdu_hash
@@ -309,11 +327,17 @@ def write_report(cfg: dict, enc: dict, manifest: dict, lex: dict[str, dict], row
          f"Encodings hash `{manifest['content_hash']}` | phonemes **{manifest['phonemes_status']}** | {manifest['classes']} classes, "
          f"{manifest['chars']} character tokens, {manifest['words']} word tokens, {manifest['phonemes']} phoneme tokens "
          "(each incl. <blank>, <pad>; chars and phonemes incl. the word separator). Characters and words come only from phrases.csv.", "",
-         "## 1. Phonemes per phrase (DRAFT until Mahnoor approves)", "",
+         "## 1. Phonemes per phrase", "",
+         "Status per phrase: approved = every word approved and locked (`data/metadata/lexicon.lock.json`); provisional = at least one "
+         "word not approved yet (phrases not recorded yet); draft = nothing approved. "
          "Notation: see `src/preprocessing/lexicon_draft.py` (T/D = retroflex, t/d = dental, kh/th/Th/ph = aspirated, jh/bh = breathy, "
          "R = retroflex flap, N = velar nasal, a trailing ~ = nasalised vowel, E = long ae).", ""]
-    L.append(_md_table(["phrase", "roman", "phonemes (/ = word break)", "check"],
-                       [[r["phrase_id"], r["roman"], r["phonemes"],
+
+    def phrase_status(roman: str) -> str:
+        st = {lex[w]["status"] for w in roman.lower().split()}
+        return "approved" if st == {"approved"} else "provisional" if "approved" in st or "provisional" in st else "draft"
+    L.append(_md_table(["phrase", "roman", "phonemes (/ = word break)", "status", "notes"],
+                       [[r["phrase_id"], r["roman"], r["phonemes"], phrase_status(r["roman"]),
                          "; ".join(f"{w}: {lex[w]['note']}" for w in r["roman"].lower().split() if lex[w]["note"])] for r in enc["table"]]))
     n = len(rows)
     L += ["", "## 2. CTC length check", "",
