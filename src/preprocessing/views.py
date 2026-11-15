@@ -39,13 +39,57 @@ def segment_speech(regions: list, start: float, end: float) -> list[list[float]]
     return out
 
 
+LM_KEYS = ("landmarks", "detected", "detector", "head_pose", "blendshapes")
+
+
+def preroll_onset(aperture: np.ndarray, i0: int, smooth: int) -> int:
+    """Frames of lip onset before index i0 (the segment's first frame): walk back from i0 while the (smoothed) lip
+    opening keeps falling, i.e. to the closure the phrase's first movement starts from. 0 when the opening at i0 is
+    already a local minimum (the movement starts inside the segment)."""
+    a = np.where(np.isfinite(aperture), aperture, np.nanmedian(aperture))
+    k = max(1, int(smooth))
+    a = np.convolve(np.pad(a, (k // 2, k - 1 - k // 2), mode="edge"), np.ones(k) / k, mode="valid")
+    eps = 0.02 * (np.percentile(a[i0:], 90) - np.percentile(a[i0:], 20)) if len(a) > i0 else 0.0
+    i = i0
+    while i > 0 and a[i - 1] < a[i] - eps:
+        i -= 1
+    return i0 - i
+
+
+def measure_preroll(item: dict, lm: dict) -> tuple[int, dict]:
+    """For an approved segment: landmarks of up to trim.preroll_max_frames frames before its start (the segment is a
+    range in the original video, so they exist), and how many of them belong to the speaker's own lip onset."""
+    from .inventory import ensure_face_model
+    from .landmarks import compute_landmarks
+    from .preprocess import inner_aperture
+    cfg = item["cfg"]
+    fps, kmax = cfg["decode"]["target_fps"], int(item["preroll_max"])
+    start = float(item["start_s"])
+    pre = compute_landmarks(REPO_ROOT / item["rel_path"], max(0.0, start - kmax / fps), start, int(item["probe"]["display_width"]),
+                            int(item["probe"]["display_height"]), bool(item["probe"].get("is_interlaced")), cfg, str(ensure_face_model(cfg)))
+    n = min(kmax, len(pre["landmarks"]), int(round(start * fps)))          # decoding [start - k/fps, start) can give k+1 frames
+    pre = {k: np.asarray(pre[k])[:n] for k in LM_KEYS}
+    ap = inner_aperture(np.concatenate([pre["landmarks"], lm["landmarks"]]).astype(float))
+    k = min(n, preroll_onset(ap, n, cfg["segments"]["lips"]["smooth"]))
+    return k, {key: v[n - k:] for key, v in pre.items()}
+
+
 def view_clip(item: dict) -> dict:
     """Top level for worker processes."""
     cfg = item["cfg"]
+    fps = cfg["decode"]["target_fps"]
     t0 = time.time()
     lm = dict(np.load(resolve_path(cfg, "landmarks_dir") / f"{item['clip_id']}.npz"))
-    views, meta, quality = preprocess_video(REPO_ROOT / item["rel_path"], cfg, item.get("start_s"), item.get("end_s"),
-                                            landmarks=lm, speech_regions=item["speech"], probe_info=item["probe"])
+    k, start, speech = 0, item.get("start_s"), item["speech"]
+    if item.get("preroll_max") and item["kind"] == "segment":
+        k, pre = measure_preroll(item, lm)
+        if k:   # prepend the onset frames; the segment's clip_id, label and range stay as approved
+            lm = {key: np.concatenate([pre[key].astype(np.asarray(lm[key]).dtype), lm[key]]) for key in LM_KEYS}
+            start = float(item["start_s"]) - k / fps
+            speech = [[round(a + k / fps, 3), round(b + k / fps, 3)] for a, b in speech]
+    views, meta, quality = preprocess_video(REPO_ROOT / item["rel_path"], cfg, start, item.get("end_s"),
+                                            landmarks=lm, speech_regions=speech, probe_info=item["probe"])
+    meta.update(preroll_approved=bool(item.get("preroll_max")), preroll_frames=k, view_start_s=start)
     base = views_dir(cfg)
     for v in VIEW_NAMES:
         (base / v).mkdir(parents=True, exist_ok=True)
@@ -55,7 +99,7 @@ def view_clip(item: dict) -> dict:
            "trim": meta["trim"], "jitter_mouth_px": meta["jitter_mouth_px"]}
     write_sidecar(base / "_meta" / f"{item['clip_id']}.json",
                   {**item["meta"], **meta, "quality": quality, "clip_id": item["clip_id"], "rel_path": item["rel_path"],
-                   "speech_regions_used": item["speech"],
+                   "speech_regions_used": speech,
                    "runtime_s": row["runtime_s"]})
     return row
 
@@ -93,6 +137,7 @@ def manifest_row(j: dict, info: dict, cfg: dict) -> dict[str, Any]:
     t, q, jit = j["trim"], j["quality"], j["jitter_mouth_px"]
     sp = j.get("speech_regions_used") or []
     return {**info, **boundary_check(t, j["fps"], cfg["trim"]), "speech_regions": " ".join(f"{a:.2f}-{b:.2f}" for a, b in sp),
+            "preroll_frames": j.get("preroll_frames", 0), "view_start_s": j.get("view_start_s"),
             "frames": j["frames"], "start_frame": t["start_frame"], "end_frame": t["end_frame"],
             "trim_frames": t["end_frame"] - t["start_frame"], "trim_source": t["trim_source"], "n_lip_clusters": t.get("n_clusters", 0),
             "speech_fraction": t.get("speech_fraction"), "effective_mouth_px": q["effective_mouth_px"], "lip_motion": q["lip_motion"],
@@ -122,6 +167,9 @@ def run(cfg: dict, args) -> int:
     if lp.is_file():
         labels = {r["clip_id"]: r for r in csv.DictReader(lp.open(encoding="utf-8"))}
     lm_dir = resolve_path(cfg, "landmarks_dir")
+    pre_csv = resolve_path(cfg, "view_preroll_csv")
+    pre_rows = list(csv.DictReader(pre_csv.open(encoding="utf-8"))) if pre_csv.is_file() else []
+    approved = {r["clip_id"] for r in pre_rows if r.get("approved_by")}
     expected = config_hash(hash_cfg(cfg), HASH_SECTIONS)
     meta = run_metadata(hash_cfg(cfg), STAGE, HASH_SECTIONS)
     work, info = [], {}
@@ -136,7 +184,8 @@ def run(cfg: dict, args) -> int:
             print(f"  {c['clip_id']}: no Stage 4 landmarks; run `ramz landmarks` first")
             continue
         work.append({"clip_id": c["clip_id"], "kind": c["kind"], "rel_path": c["rel_path"], "start_s": c.get("start_s"),
-                     "end_s": c.get("end_s"), "probe": probe, "speech": speech, "cfg": cfg, "meta": meta})
+                     "end_s": c.get("end_s"), "probe": probe, "speech": speech, "cfg": cfg, "meta": meta,
+                     "preroll_max": cfg["trim"]["preroll_max_frames"] if c["clip_id"] in approved else 0})
         lab = labels.get(c["clip_id"], {})
         info[c["clip_id"]] = {"clip_id": c["clip_id"], "kind": c["kind"], "speaker_id": lab.get("speaker_id", ""),
                               "phrase_id": lab.get("phrase_id", ""), "source_type": c.get("source_type") or "",
@@ -148,8 +197,10 @@ def run(cfg: dict, args) -> int:
     base = views_dir(cfg)
 
     def done(it: dict) -> bool:
-        return is_current(base / "_meta" / f"{it['clip_id']}.json", expected,
-                          [base / v / f"{it['clip_id']}.npy" for v in VIEW_NAMES])
+        side = base / "_meta" / f"{it['clip_id']}.json"
+        if not is_current(side, expected, [base / v / f"{it['clip_id']}.npy" for v in VIEW_NAMES]):
+            return False
+        return bool(json.loads(side.read_text(encoding="utf-8")).get("preroll_approved", False)) == bool(it["preroll_max"])
 
     workers = args.workers or cfg["runtime"]["workers"]
     print(f"[views] {len(work)} clips; dataset_version {cfg['views']['dataset_version']}; config hash {expected}; workers {workers}")
@@ -168,6 +219,16 @@ def run(cfg: dict, args) -> int:
         print("no clips with views yet")
         return 0 if summary.failed == 0 else 3
     df = pd.DataFrame(rows)
+    if pre_rows:   # record the measured pre-roll per approved clip in the committed file
+        measured = dict(zip(df.clip_id, df.preroll_frames))
+        for r in pre_rows:
+            if r["clip_id"] in measured:
+                r["measured_preroll_frames"] = str(int(measured[r["clip_id"]]))
+        with pre_csv.open("w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(pre_rows[0]), lineterminator=chr(10))
+            w.writeheader()
+            w.writerows(pre_rows)
+        print("pre-roll (approved segments): " + ", ".join(f"{r['clip_id']} {r['phrase_id']} {r['measured_preroll_frames']} frames" for r in pre_rows))
     mp_ = resolve_path(cfg, "manifest_views")
     mp_.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(mp_, index=False)

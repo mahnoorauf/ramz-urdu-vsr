@@ -56,6 +56,7 @@ paths:
   manifest_views: data/manifests/manifest_views.parquet   # Stage 5 per-clip trims, jitter, quality (+ .csv)
   views_reports: reports/views                        # Stage 5 contact sheets, trim plots, REPORT.md (faces!)
   views_report_tracked: docs/STAGE5_VIEWS_REPORT.md  # COMMITTED copy of reports/views/REPORT.md (no media in it)
+  view_preroll_csv: data/metadata/view_preroll.csv   # COMMITTED: segments Mahnoor approved for a lip-onset pre-roll + the measured frames
   whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
 
 ingest:                                  # Stage 1
@@ -258,6 +259,8 @@ trim:                                    # Stage 5: the speaker's own lip-moveme
   audio_uninformative_frac: 0.8          # speech in more than this share of the clip (noisy room) -> lips decide alone
   check_edge_s: 0.08                     # report: lips already moving within this of the clip start/end = recording cut mid-movement
   check_dropped_activity: 0.25           # report: a left-out lip cluster overlapping speech with >= this share of the kept one's movement
+  preroll_max_frames: 5                  # approved segments only (paths.view_preroll_csv): the view may start up to this many frames
+                                         # before the segment start when the speaker's own lip onset begins earlier (IDs unchanged)
 
 quality:                                 # Stages 1, 5, 6, 9 (thresholds are placeholders until Stage 6 approval)
   duration_s: [0.5, 10.0]                # keep equal to ingest.CONFIG["duration"] until Stage 9 (test checks it)

@@ -1,0 +1,4 @@
+clip_id,segment_id,speaker_id,phrase_id,approved_by,approved_on,reason,measured_preroll_frames
+23bbac6bb6ae,030a1746d20d_s15,S01,P15,Mahnoor,2026-11-16,lip opening rises from the first frame; onset may precede the approved start (open question 13),1
+699abf43435e,030a1746d20d_s17,S01,P17,Mahnoor,2026-11-16,lip opening rises from the first frame; onset may precede the approved start (open question 13),2
+ae0495923f45,030a1746d20d_s23,S01,P23,Mahnoor,2026-11-16,lip opening rises from the first frame; onset may precede the approved start (open question 13),1

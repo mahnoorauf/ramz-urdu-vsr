@@ -226,6 +226,10 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
   | datasets themselves (LRS3, LRS2, VoxCeleb2, AVSpeech) | not needed (we use only the weights) | cite them | not redistributed |
 
 - **Not legal advice.** For a publicly hosted demo, a short confirmation from the supervisor or university is sensible.
+- **Model choice (Mahnoor, 2026-11-16):**
+  - **Main model:** `vsr_trlrs3vox2_base.pth` (LRS3 + VoxCeleb2).
+  - **Comparison only:** `vsr_trlrs2lrs3vox2avsp_base.pth` (adds BBC LRS2 + AVSpeech), never in the demo.
+  - **Commercial use** of Ramz would need other weights: ones trained on data that allows commercial use, or our own, trained only on our recordings.
 
 ## D030. Stage 5 alignment: our template, and an exact replica of the auto-AVSR mouth crop
 - **Decision (our views `mouth`, `face`, `landmarks`):**
@@ -296,3 +300,14 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
   - **32 clips with a boundary note, looked at one by one:** no trim cuts a phrase.
     - **Whole files:** resting parted lips (S10), a recording starting at the lip onset (S07 P05), and speech ending 0.08 s before the recording (S12 P12). In S13 P21 the phrase is said twice, the first take cut by the recording start, and the trim keeps the complete second take.
     - **S01's long recording:** she keeps her mouth open between phrases. In 3 segments (P15, P17, P23), up to 1-2 frames of lip onset may lie before the approved Stage 2b segment start, which was set from her voice onset minus 0.25 s.
+
+## D033. Pre-roll: an approved segment's view may start a few frames early, at the speaker's own lip onset
+- **Decision (Mahnoor, 2026-11-16; open question 13):**
+  - **Which segments:** only those listed in `data/metadata/view_preroll.csv` (committed: today S01 P15, P17, P23).
+  - **What changes:** the views may start up to `trim.preroll_max_frames` = 5 frames before the approved segment start, when the speaker's own lip onset begins earlier. The segment is a time range in the original video, so those frames exist.
+  - **How many frames:** walk back from the segment's first frame while the lip opening keeps falling, i.e. to the closure the phrase starts from.
+  - **Unchanged:** the segment's clip_id, label and approved range.
+  - **Recorded per clip:** `preroll_frames` and `view_start_s` in the views sidecar and `manifest_views`, and the measured frames in the CSV.
+- **Measured:** P15 1 frame, P17 2 frames, P23 1 frame. Decoding from the earlier start gives byte-identical frames for the overlapping part, checked for k = 1, 3, 5.
+- **Note:** `trim.preroll_max_frames` sits in the hashed `trim` section, so adding it re-ran all 188 views once (2026-11-16). The other 185 trims are identical to the committed Stage 5 report, row by row.
+- **Say it:** "For three phrases where the speaker's lips started moving a frame or two before the segment we cut, the mouth crop starts a little earlier; the labels did not change."

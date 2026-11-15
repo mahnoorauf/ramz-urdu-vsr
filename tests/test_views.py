@@ -249,3 +249,21 @@ def test_the_lab_pc_switches_run_end_to_end():
         diff = np.abs(v["mouth_pretrained"].astype(float) - base["mouth_pretrained"].astype(float)).mean()
         assert diff < 40, (align_, aa, diff)                           # same mouth, slightly different framing / sharpness
         assert np.array_equal(v["mouth"], base["mouth"])               # our own views do not depend on these switches
+
+
+def test_preroll_walks_back_to_the_closure_only():
+    from preprocessing.views import preroll_onset
+    # mouth open at rest (0.2), closes at frame 3, then the phrase opens from frame 4; the segment starts at frame 5
+    a = np.array([0.2, 0.2, 0.1, 0.0, 0.05, 0.1, 0.2, 0.3, 0.3, 0.3, 0.3, 0.3])
+    assert preroll_onset(a, 5, 1) == 2                        # frames 3-4: the closure and the start of the opening
+    assert preroll_onset(np.array([0.3, 0.2, 0.1, 0.0, 0.0, 0.1, 0.2]), 3, 1) == 0   # already at the closure
+    assert preroll_onset(np.linspace(0, 0.3, 12), 5, 1) == 5  # rising since before the window: capped by the frames given
+
+
+def test_preroll_approvals_are_a_committed_list_with_measured_frames():
+    import csv
+    from preprocessing.config import resolve_path
+    p = resolve_path(CFG, "view_preroll_csv")
+    rows = list(csv.DictReader(p.open(encoding="utf-8")))
+    assert {r["phrase_id"] for r in rows} == {"P15", "P17", "P23"} and all(r["approved_by"] == "Mahnoor" for r in rows)
+    assert all(r["measured_preroll_frames"] == "" or 0 <= int(r["measured_preroll_frames"]) <= CFG["trim"]["preroll_max_frames"] for r in rows)
