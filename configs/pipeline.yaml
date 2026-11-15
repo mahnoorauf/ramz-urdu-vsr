@@ -7,7 +7,10 @@
 seed: 1337
 
 paths:
-  raw_dir: data/raw/Ramz-videos          # READ-ONLY originals
+  raw_dir: data/raw/Ramz-videos          # READ-ONLY originals (source type from the filename)
+  raw_extra_dirs:                        # more READ-ONLY raw folders; every file gets the key as source_type
+    pilot: data/raw/pilot                # the 6 original 2026-11-08 pilot clips
+  raw_manifest: data/metadata/raw_manifest.csv   # COMMITTED list of raw files (path, sha256, size, source, session, time)
   metadata_dir: data/metadata            # committed, human-approved text (phrases.csv, labels.csv, ...)
   phrases_csv: data/metadata/phrases.csv # single source of truth for phrases
   manifests_dir: data/manifests          # generated tables (ignored by git)

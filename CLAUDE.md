@@ -4,7 +4,7 @@
 > At the start of EVERY session: read this file fully, then the last 3 entries of the Status log (bottom), then continue.
 > Background on the whole FYP (motivation, research question, team, papers): `docs/PROJECT_CONTEXT.md`. Read it in your first session.
 > Step-by-step prompts Mahnoor will give you: `docs/PLAYBOOK.md`.
-> Last updated: 2026-11-12.
+> Last updated: 2026-11-15.
 
 ---
 
@@ -33,7 +33,7 @@ The same pipeline serves three uses:
 ---
 
 ## 3. Hard rules (never break)
-1. `data/raw/` (incl. `data/raw/Ramz-videos/`) is READ-ONLY. Never modify, rename, move or delete raw videos. Never delete any data without asking.
+1. `data/raw/` (incl. `data/raw/Ramz-videos/` and `data/raw/pilot/`) is READ-ONLY. Never modify, rename, move or delete raw videos. Never delete any data without asking. See also rule 14.
 2. **Never guess labels.** Speaker, phrase and take come from Mahnoor's recording sheet and her approval. Clips were recorded in RANDOM phrase order, so you may DRAFT phrase labels from local Whisper transcripts, but nothing is final until she approves.
 3. **Splits are by speaker, always.** Never split clips randomly. A speaker is in exactly one partition per split/fold.
 4. **Privacy.** Videos, frames, crops, contact sheets and audio show or identify real people. They live only in gitignored places (`data/raw/`, `data/processed/`, `data/interim/`, `data/dataset/`, `data/manifests/`, `reports/`, `.cache/`; images, video, audio and array files are also ignored by extension). Only small human-approved text files in `data/metadata/` are committed. Never commit media. Never send video, frames or audio to any online service or API. Everything (including Whisper) runs locally. Anonymous IDs only (`S01`...), never names.
@@ -46,6 +46,7 @@ The same pipeline serves three uses:
 11. Ask before installing system packages, downloading >1 GB, changing the repo layout, or touching anything outside the repo. pip installs into the project environment are fine.
 12. No destructive git commands without approval. Commit after each finished stage.
 13. Language: write code, comments, docs, reports and replies in plain English. Mahnoor may write in Roman Urdu / English; answer in English. Never use Hindi (Devanagari) script.
+14. **The raw dataset is add-only, and the tracked manifest is the source of truth.** Raw files may be ADDED, never deleted, renamed, replaced or edited (here, on Google Drive or on any other machine). `data/metadata/raw_manifest.csv` (committed; path, sha256, size, source, session, capture time; no media) is the official record of which raw files exist. `ramz ingest` rewrites it from disk, so **any change to the raw files must be visible as a manifest diff in git**: commit it with an explanation, never hide it. Compare another machine's or folder's file set with `ramz compare-manifest <inventory.csv|raw_manifest.csv>` (D015).
 
 ---
 
@@ -85,19 +86,20 @@ Principle: preprocessing converts every video into ONE canonical form; training-
 
 ---
 
-## 5. Known data facts (local listing on 2026-11-12; Stage 1 re-verifies)
-- All videos are in `data/raw/Ramz-videos/` (flat folder, no labels in filenames). **141 files**, no duplicate sha256. Collection is ongoing, so always count them; never hard-code.
-- Three filename patterns -> `source_type`:
-  - `PXL_YYYYMMDD_HHMMSSmmm.TS.mp4` -> `pixel` (131 files): Pixel phone originals, ~4-10 MB. The 6 pilot clips probed so far: 1920x1080 stored, rotation -90 (portrait), ~29.83 fps nominal (so VFR is likely), audio present.
-  - `VID-YYYYMMDD-WAnnnn.mp4` -> `whatsapp` (4 files): WhatsApp-forwarded, ~0.6-0.9 MB, probably recompressed and lower resolution. Date only, no time of day. Keep out of val/test by default.
-  - `YYYYMMDD_HHMMSS.mp4` -> `other_phone` (6 files): another phone (likely Samsung-style naming); date and time to the second.
+## 5. Known data facts (Stage 1 on Machine 2, 2026-11-15; `reports/inspection/REPORT.md`)
+- **The exact raw file set is `data/metadata/raw_manifest.csv` (committed, rule 14).** Today: **147 files** = 141 in `data/raw/Ramz-videos/` (the Google Drive folder, downloaded 2026-11-15) + 6 in `data/raw/pilot/` (the original 2026-11-08 pilot clips, source `pilot`, D014; 2 of them are byte copies of Drive files). Flat folders, no labels in filenames. Collection is ongoing, so always count them; never hard-code.
+- **The Drive set is NOT the set the lab PC inspected on 2026-11-12.** Both have 141 files, but by source pixel 130 / whatsapp 6 / other_phone 5 here vs 131 / 4 / 6 on the lab (**pixel -1, whatsapp +2, other_phone -1**), and by capture date 1 / 16 / 29 / 50 / 45 here vs 1 / 19 / 27 / 51 / 43 (11-04 / 05 / 06 / 09 / 10: **-3 on 11-05, +2 on 11-06, -1 on 11-09, +2 on 11-10**). Session hints: the lab's `pixel_20261109_1439` (31 clips) splits here into `1439` (16) + `1444` (14) at a 120.04 s gap, so a lab clip between 14:42:25 and 14:44:25 is missing on Drive; the lab's `0613` session suggests `PXL_20261110_061233277` is new on Drive; the 3 people of `0619` are 6 + 16 + 7 here vs 6 + 14 + 8. **The lab PC's `data/interim/inventory.csv` is needed to identify the exact files** (`ramz compare-manifest` on it). Until then, the lab's REPORT.md numbers and person letters do not apply to this data.
+- Three filename patterns -> `source_type` (plus `pilot` for `data/raw/pilot/`, whose `name_type` stays `pixel`):
+  - `PXL_YYYYMMDD_HHMMSSmmm.TS.mp4` -> `pixel` (130): Pixel originals, HEVC 1920x1080 stored, rotation 270 -> 1080x1920 portrait, ~29.87 fps (12 marginally VFR = an occasional dropped frame), ~20 Mbit/s, 1.7-4.1 s (median 2.7 s).
+  - `VID-YYYYMMDD-WAnnnn.mp4` -> `whatsapp` (6): WhatsApp-forwarded, H.264 720x1280, ~1.9 Mbit/s, 32-60 fps (4 VFR). Date only, no time of day. Keep out of val/test by default.
+  - `YYYYMMDD_HHMMSS.mp4` -> `other_phone` (5): another phone, H.264 ~28 Mbit/s, 57-59 fps (all VFR). The 2 long files are landscape, the 3 clips of 11-09 portrait.
   - Anything else -> `other`.
-- Capture dates in filenames: 2026-11-04 (1), 11-05 (19), 11-06 (27), 11-09 (51), 11-10 (43).
-- **Stage 1 results (2026-11-12, `reports/inspection/REPORT.md`):** 139 files are single phrases (1.7-4.1 s, median 2.75 s); **2 other_phone files are long multi-phrase recordings** (`20261104_184637.mp4` 79.6 s, `20261105_095957.mp4` 48.7 s; landscape) -> Stage 2b. Pixel: HEVC 1920x1080, rotation 270 -> 1080x1920 portrait, ~29.87 fps (10 clips marginally VFR = an occasional dropped frame). other_phone: H.264 60 fps nominal (57-60 avg, VFR). WhatsApp: H.264 720x1280, ~1.9 Mbit/s (vs ~20 Mbit/s Pixel). Face found in 705/705 sample frames, always 1 face, |yaw| <= 6.7 deg, mouth 108-224 px wide, no exposure problems, audio everywhere, no duplicates.
-- **About 12-13 distinct people by appearance (unconfirmed; letters A-M in REPORT.md 7.2)**, 1-19 single clips each: **no one has the full 30-phrase set.** Sessions do NOT equal speakers: `pixel_20261109_1439` holds 2 people (19 + 12 clips), `pixel_20261110_0619` holds 3 (6 + 14 + 8, only 34 s apart), and one person spans `0613` + `0619`. Women appear only on the other phone (gender confounded with device). The 4 WhatsApp clips show the same person as the end of `0619` + `0629` (possible re-recordings of the same phrases: check before splits). Two speakers appear to be minors (guardian consent).
-- The mouth "sharpness" (variance of Laplacian) is confounded with facial hair / skin texture: smooth beardless skin scores 15-30 while in focus, stubble ~700. Do not use it raw as a blur threshold.
+- **Long multi-phrase recordings: 2** (`20261104_184637.mp4` 79.6 s, about 30 phrases; `20261105_095957.mp4` 48.7 s, about 15 phrases; estimates from audio bursts + lip movement, REPORT.md 7.3) -> Stage 2b. The other 145 files are single phrases.
+- Face found in 725/725 sample frames (145 distinct files x 5), always 1 face, |yaw| <= 6.7 deg, mouth 102-224 px wide, no exposure problems, audio on every file. No failures.
+- **13 visually distinct people (11 if the three women are one person), unconfirmed; letters A-M in REPORT.md 7.2 (NOT the lab's letters)**, 1-19 single clips each: **nobody has the full 30-phrase set as single clips** (person A's long take may hold all 30). Sessions do NOT equal speakers: `pixel_20261110_0619` holds 3 people (6 + 16 + 7, ~90 s apart) and one person spans `0612` + `0619`; `pixel_20261109_1439` / `1444` are two children at the same place. Women appear only on the other phone (gender confounded with device). The 6 WhatsApp clips show the same person as the end of `0619` + `0629` (possible copies of the same takes: check before splits). Two speakers (G, H) appear to be minors (guardian consent); M looks young too.
+- The pilot clips belong to the sessions `pixel_20261106_1318` (pilot S01 = person E) and `pixel_20261106_1324` (pilot S02 = person F); 4 of them are not on Drive, so those Drive sessions are incomplete.
+- The mouth "sharpness" (variance of Laplacian) is confounded with facial hair / skin texture: smooth beardless skin scores 18-30 while in focus, stubble ~700. 11 of the 15 "blurriest" flags are one smooth-skinned boy (H). Do not use it raw as a blur threshold (D011).
 - **Recording order is random**: each speaker read the phrases in random order; the phrase per clip is noted on the recording sheet. Session order says nothing about the phrase.
-- 4 of the 6 clips labelled on 2026-11-08 (`data/metadata/labels.csv`) are NOT in the current raw folder (their sha256 is absent); see Status log.
 - Human-subject videos: consent/ethics applies.
 
 ---
@@ -122,8 +124,10 @@ ramz-urdu-vsr/
   docs/  PLAYBOOK.md PROJECT_CONTEXT.md DECISIONS.md DATASHEET.md DATA_CHANGELOG.md
   experiments/ notebooks/ results/   # empty placeholders for now
   data/
-    raw/Ramz-videos/           # read-only originals                      (ignored)
+    raw/Ramz-videos/           # read-only originals (Google Drive set)  (ignored)
+    raw/pilot/                 # read-only: the 6 original 2026-11-08 pilot clips, source `pilot` (ignored)
     metadata/                  # COMMITTED: small human-approved text only
+      raw_manifest.csv         # THE list of raw files (path, sha256, size, source, session, time); rewritten by `ramz ingest` (rule 14)
       phrases.csv              # single source of truth for phrases; split=withheld = novel-phrase test
       labels.csv               # final approved labels (file, sha256, clip_id, speaker, phrase_id, take)
       speakers.csv (+) lexicon.csv (+) label_corrections.csv (+)
@@ -153,9 +157,9 @@ Audit the machine (OS, CPU/RAM, Python, ffmpeg/ffprobe, GPU, disk, installed pac
 - For every file: sha256, `clip_id` (first 12 hex of sha256), filename, `source_type` (pixel/whatsapp/other_phone/other, Section 5), capture time from filename (WhatsApp: date only), size, and probe fields: duration, frame count, average and nominal fps, `is_vfr`, stored and displayed width/height, rotation, sample aspect ratio, codec, pix_fmt, bitrate, interlacing, audio present, audio sample rate/channels. Mark duplicates (`duplicate_of`), never drop.
 - **Look at the videos:** extract 3 frames (10/50/90%) per clip with rotation applied; contact sheets grouped by capture session; open EVERY sheet with Read. Per session describe: one person throughout?, face visible and frontal?, distance, lighting, blur, mouth visible (beard, hand, hair, mask), orientation, background, anything odd.
 - Quick per-clip measures: sharpness (variance of Laplacian), brightness, face found, face size in px, rough head turn.
-- Implemented: `ramz ingest` (`src/preprocessing/inventory.py`, `inspection_report.py`). Duplicates share their clip_id and are inspected once; every file keeps a row. Visual notes live in `reports/inspection/notes.md` and are merged into REPORT.md on every run.
+- Implemented: `ramz ingest` (`src/preprocessing/inventory.py`, `inspection_report.py`, `raw_manifest.py`). Reads `paths.raw_dir` plus `paths.raw_extra_dirs` (today `pilot: data/raw/pilot`; every file there gets that source_type). Rewrites the committed `data/metadata/raw_manifest.csv` first and warns when it changed. Duplicates share their clip_id and are inspected once; every file keeps a row (`rel_path` tells copies apart; flags are per file). Visual notes live in `reports/inspection/notes.md` and are merged into REPORT.md on every run. `ramz compare-manifest OTHER.csv` compares file sets by sha256 (missing / extra / renamed).
 - Outputs (paths set by Mahnoor): `data/interim/inventory.parquet` + `data/interim/inventory.csv` (one row per raw file, 70 columns; per-clip records + thumbnails cached in `data/interim/inspection/`), `reports/inspection/sheets/*.png`, `reports/inspection/REPORT.md` with: totals, formats by source, per-session table, problem clips with reasons, and concrete recommendations (what to keep, re-record, ask the uploader for, and what to add to the team's recording guide).
-- Done when: row count == file count, every sheet viewed, report written, tests pass (filename parsing, VFR detection on tiny synthetic ffmpeg clips).
+- Done when: row count == file count, manifest committed, every sheet viewed, report written, tests pass (filename parsing, VFR detection on tiny synthetic ffmpeg clips, manifest + compare).
 
 ### Stage 2. Audio and sessions (no labels needed)
 - Extract 16 kHz mono wav per clip to `data/interim/audio/`.
@@ -163,10 +167,10 @@ Audit the machine (OS, CPU/RAM, Python, ffmpeg/ffprobe, GPU, disk, installed pac
 - Group clips into sessions by capture-time gaps (look at the gap distribution, then set `session_gap_s`). pixel and other_phone clips have times; WhatsApp clips grouped per date. Sessions are a helper for identifying speakers, not speaker IDs.
 - Compare session sizes with 30 x N (30-phrase sheet). List sessions that do not fit.
 - Outputs: `data/manifests/manifest_audio.parquet`, session size table, one contact sheet per session in `reports/sessions/` (viewed).
-- Stage 1 showed that no capture-time gap separates speakers (34 s between two people, 250 s inside one person). Report the gap distribution honestly; speakers are confirmed visually in Stage 3 step 1. Also compare the 4 WhatsApp clips with person J's Pixel clips by audio (cross-correlation of speech envelopes) to detect re-recordings of the same utterance.
+- Stage 1 showed that no capture-time gap separates speakers (34 s between two people, 250 s inside one person). Report the gap distribution honestly; speakers are confirmed visually in Stage 3 step 1. Also compare the 6 WhatsApp clips with person M's Pixel clips (end of `0619` + `0629`, REPORT.md 7.2) by audio (cross-correlation of speech envelopes) to detect re-recordings of the same utterance.
 
 ### Stage 2b. Segment long recordings (after Stage 2, before Stage 3; NON-destructive)
-- Input: clips with `duration_s` > `quality.duration_s` max (today: the 2 long other_phone files, ~16-24 and ~10-15 plausible phrases).
+- Input: clips with `duration_s` > `quality.duration_s` max (today: the 2 long other_phone files, about 30 and about 15 phrases from audio bursts + lip movement, REPORT.md 7.3).
 - Audio-based segmentation (energy VAD from Stage 2, plus lip activity once landmarks exist): split at pauses longer than a config minimum, drop bursts shorter than a config minimum, pad each segment by `trim.pad_s`.
 - Output: `data/manifests/segments.parquet` (parent clip_id, segment_id = `<clip_id>_s<nn>`, start_s, end_s, padded_start_s, padded_end_s, speech evidence, confidence, notes) and a contact sheet per long file (first/middle/last frame of every segment), viewed. **No cut files**: the original stays the only video; later stages read segments by time range.
 - Mahnoor reviews the segment table (count vs her sheet) before Stage 3 labels the segments. Each segment is then treated like a clip.
@@ -263,7 +267,20 @@ Prediction on segments, top-k with calibrated confidence (temperature scaling on
 
 ---
 
-## 10. Environment (Stage 0, 2026-11-12; `ramz env` prints the live values)
+## 10. Environment (`ramz env` prints the live values)
+Two machines. Git-ignored outputs (`data/interim/`, `data/manifests/`, `reports/`, `.venv/`, raw videos) exist only on the machine that made them; copy them or re-run the stage when switching.
+
+### Machine 2: Mahnoor's own PC (laptop), set up 2026-11-15. Current working machine.
+- Repo: `D:\Ramz\ramz-urdu-vsr` (the only checkout on this PC). Raw videos from the Google Drive zip in `data/raw/Ramz-videos/` (141 files, 1.3 GB).
+- OS / CPU / RAM: Windows 11 Pro 10.0.26200; Intel Core i5-8365U @ 1.60 GHz (4 cores / 8 threads); 7.8 GB RAM.
+- GPU: none usable (Intel UHD Graphics 620 only; no NVIDIA/CUDA). Torch training (Stage 8) and fast Whisper large-v3 need Machine 1 or another GPU machine.
+- Free disk: ~326 GB on D:, ~41 GB on C:.
+- Python: 3.12.13 in `.venv/` (installed with `uv python install 3.12`, venv by `uv venv --python 3.12 --seed .venv`). Python 3.11 and 3.13 are also installed system-wide; NOT used. Packages from `requirements.lock.txt` + `pip install -e . --no-deps`; `pip check` clean.
+- ffmpeg / ffprobe: 9.0.2-full_build (gyan.dev, winget), on PATH.
+- Tests (2026-11-15, after Stage 1 re-run): see Status log; the face model is now downloaded, so nothing skips.
+- With 8 threads and 7.8 GB RAM use `--workers 4` or fewer.
+
+### Machine 1: lab PC (Stage 0 and Stage 1, 2026-11-12)
 - OS / CPU / RAM: Windows 11 Pro 10.0.22621; Intel i7-13700 (16 cores / 24 threads); 31.7 GB RAM.
 - Python: 3.12.10 in `.venv/` (Python 3.14 also installed system-wide; NOT used). Package installed editable: `pip install -e ".[dev,demo]"`, console script `ramz`.
 - ffmpeg / ffprobe: 9.0.2-full_build (www.gyan.dev), installed with `winget install Gyan.FFmpeg` into `%LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg_*\ffmpeg-9.0.2-full_build\bin`. On PATH after the VS Code restart (verified 2026-11-12). `preprocessing.tools.find_tool` also finds it in that folder if PATH is ever stale.
@@ -288,8 +305,8 @@ Prediction on segments, top-k with calibrated confidence (temperature scaling on
 4. Whether WhatsApp clips may be used for evaluation (and whether originals can be obtained).
 5. Consent forms for every speaker (also gates the LLM baseline, Section 9). **Two speakers appear to be minors (REPORT.md 7.5): confirm parent/guardian consent or set their clips aside.**
 6. Final dataset size / repetitions target.
-7. Where the 4 missing pilot clips went (labelled 2026-11-08, not in `data/raw/Ramz-videos/`). Mahnoor is looking; NOT blocking.
-8. From Stage 1 (REPORT.md 7.6): identity confirmations (1556 = 1318? other_phone 11-04 = 11-09?), whether the WhatsApp clips are re-recordings and whether originals exist, whether more files exist (nobody has 30 phrases), and whether the long recordings can be re-recorded one phrase per clip.
+7. ~~Where the 4 missing pilot clips went~~ FOUND 2026-11-15: all 6 pilot clips are in `data/raw/pilot/` (restored from the Recycle Bin, sha256 verified). 4 of them are not on Drive: should they be uploaded to Drive too?
+8. From Stage 1 (REPORT.md 7.6, Machine 2): the lab PC's `data/interim/inventory.csv` (which files differ between the lab and Drive sets, and who changed Drive and why); identity confirmations (are the three women A, B, J one person?); whether the 6 WhatsApp clips are copies of M's Pixel takes and whether originals exist; whether more files exist (nobody has 30 phrases); whether the long recordings can be re-recorded one phrase per clip; consent incl. guardians of G and H (and M's age).
 
 ## 13. Status log (newest at bottom; short entries)
 - 2026-11-08 (before this spec): first pipeline built and merged (PRs #2, #3): `src/preprocessing/ingest.py` (standardise to 25 fps re-encoded mp4, MediaPipe Tasks landmarks, eye-aligned 96x96 gray mouth crop, quality gate, `data/metadata/manifest.csv`), `label_clips.py` (faster-whisper small + Hungarian assignment + HTML review page), `check_phrases.py`, `play_crops.py`, `tests/test_ingest.py`. `phrases.csv` (40 recorded + 27 grammar-only) and `src/decoding/grammar.py` (report Table 5.2) committed. 6 pilot clips (S01/S02 x P28-P30) labelled by Whisper (all score 1.0), confirmed and processed: all status OK, warning SHORT_LEAD_IN.
@@ -299,3 +316,5 @@ Prediction on segments, top-k with calibrated confidence (temperature scaling on
 - 2026-11-12: Added `AGENTS.md` (pointer for other coding agents: read CLAUDE.md first, same hard rules). **Where we are:** Stage 0 complete and pushed (`d34e69c`); no Stage 1 code exists yet. **Next step:** (1) after the VS Code restart, run `ffmpeg -version` and `ffprobe -version` in a fresh terminal and `python -m pytest -q` (expect 49 passed, 0 skipped); (2) wait for Mahnoor's go, then Stage 1 (inspect + ingest) per Section 7, pilot with `ramz ingest --limit 5` first. Open: phonetics verification, recording sheet, speaker attributes, 4 missing pilot clips (not blocking).
 - 2026-11-12: After the VS Code restart: ffmpeg/ffprobe 9.0.2 found on PATH; `pytest -q` 49 passed, 0 skipped. Stage 0 fully verified. **Next step:** Stage 1 (inspect + ingest) on Mahnoor's go, pilot `ramz ingest --limit 5` first.
 - 2026-11-12: **Stage 1 done.** `ramz ingest` (`inventory.py`, `inspection_report.py`; inventory at `data/interim/inventory.parquet|.csv` as Mahnoor asked). Pilot (5) approved, full run 141/141 ok in 44 s with 8 workers, 0 failures. All 21 sheets viewed; notes + recommendations in `reports/inspection/notes.md` -> REPORT.md section 7. Key findings: only 2 long recordings (not 6); ~12-13 people, nobody has 30 phrases; sessions != speakers; women only on the other phone; WhatsApp = same person as end of 0619/0629; 2 apparent minors; sharpness metric confounded with facial hair. Fix: duplicates are inspected once. Tests 87/87 (49 old + 38 new). Stage 2b (non-destructive segmentation of long recordings) planned in Section 7. **Next:** wait for Mahnoor (answers in Open questions 5 and 8), then Stage 2.
+- 2026-11-15: **Moved to Machine 2 (Mahnoor's PC, Section 10).** Stage 1 code is in git, but its git-ignored outputs (inventory, sheets, REPORT.md, notes.md, failures.csv) stayed on the lab PC. Raw videos re-downloaded from Google Drive into `data/raw/Ramz-videos/`: 141 files, but the mix differs from Section 5 (130 pixel / 6 whatsapp / 5 other_phone vs 131/4/6; dates 1/16/29/50/45 vs 1/19/27/51/43), so the Drive folder is NOT the same file set as the lab folder; diff against the lab `inventory.csv` if it can be copied. The 6 original 2026-11-08 pilot clips were restored from the Recycle Bin to `data/raw/` (outside raw_dir; sha256 match `data/metadata/legacy/manifest.csv`), so the 4 "missing" pilot clips (Open question 7) are found. Set up `.venv` (Python 3.12.13), `pytest -q` 85 passed / 2 skipped, `ramz env` finds 141 videos. **Next:** Mahnoor's OK, then re-run Stage 1 here (pilot `--limit 5` first).
+- 2026-11-15: **Stage 1 re-run on Machine 2 (Drive set) done.** Pilot `--limit 5 --workers 4` (5/5 ok, sheets looked right), then all 141 (0 failures). Pilot clips moved to `data/raw/pilot/` (sha256 unchanged) and inventoried as source `pilot` via `paths.raw_extra_dirs` (D014): 147 rows, 2 duplicates (pilot copies of 2 Drive files). New: committed `data/metadata/raw_manifest.csv` (rewritten by every `ramz ingest`, warns on change) and `ramz compare-manifest` (D015, hard rule 14: raw data is add-only). Fixed: flags were keyed by clip_id, so a Drive original was flagged "duplicate" when its copy existed; now per file (`rel_path`). All 23 sheets viewed; notes in `reports/inspection/notes.md` -> REPORT.md section 7. Findings (Section 5): the Drive set differs from the lab set (pixel -1, whatsapp +2, other_phone -1); 13 people by appearance (letters differ from the lab's); long recordings about 30 and about 15 phrases (audio bursts + lip movement); "blurriest" flags are mostly one smooth-skinned boy. Recording guide in `docs/PLAYBOOK.md` extended (phrase list at camera height, Drive add-only, originals not via WhatsApp). `pytest -q` 95 passed (87 + 8 manifest tests), 0 skipped. **Next:** Mahnoor: lab `inventory.csv` -> `ramz compare-manifest`; answers to Open questions 5 and 8; then Stage 2.

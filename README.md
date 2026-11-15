@@ -14,7 +14,7 @@ Lip reading for a closed set of Urdu commands and short phrases: a silent, front
    ```
 3. Check: `ramz env` (versions, GPU, number of raw videos) and `python -m pytest -q`.
 
-Raw videos go in `data/raw/Ramz-videos/` (read-only; git ignores all media).
+Raw videos go in `data/raw/Ramz-videos/` (the Google Drive folder) and `data/raw/pilot/` (the 2026-11-08 pilot clips). Both are read-only and add-only; git ignores all media. The committed `data/metadata/raw_manifest.csv` lists every raw file by sha256 and is rewritten by `ramz ingest`, so any change shows up in `git diff`. To compare with another machine: `ramz compare-manifest <its data/interim/inventory.csv or raw_manifest.csv>`.
 
 ## Pipeline
 `ramz <stage> [--limit N] [--clip-id ID] [--force] [--workers N] [--dry-run]`, all parameters in `configs/pipeline.yaml`.

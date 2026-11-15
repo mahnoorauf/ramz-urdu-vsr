@@ -88,3 +88,17 @@ Every non-obvious choice in the Ramz pipeline. Format: Decision / Why / Alternat
 - **Why:** cutting re-encodes (quality loss) and freezes a segmentation that may need adjusting; a table can be corrected and re-run.
 - **Effect on results:** these recordings become usable without quality loss.
 - **Say it:** "For the long videos we store where each phrase starts and ends instead of cutting the file, so the original stays untouched."
+
+## D014. Pilot clips live in `data/raw/pilot/` as their own source
+- **Decision:** the 6 original 2026-11-08 pilot clips are kept in `data/raw/pilot/` (configured in `paths.raw_extra_dirs`), outside the Drive folder `data/raw/Ramz-videos/`. Stage 1 inventories them with `source_type = pilot`; the filename kind (pixel) is kept in `name_type`. Two of them are byte-identical to files in `Ramz-videos/`; those rows are marked `duplicate_of` the `Ramz-videos/` copy and are not inspected twice.
+- **Why:** 4 of the 6 exist nowhere else (they were only recovered from the Recycle Bin on 2026-11-15). Keeping them in their own folder keeps the Drive set countable on its own and makes their origin explicit.
+- **Alternatives:** copy them into `Ramz-videos/` (mixes two collections and changes the Drive count); leave them out (they would be lost again).
+- **Effect on results:** 4 more labelled clips (S01/S02 x P28-P30 in the pilot labels) can be used once their speakers are confirmed in Stage 3.
+- **Say it:** "The first test recordings are kept in their own folder and listed with every other video, so they cannot get lost again."
+
+## D015. The raw dataset is add-only; a committed manifest is the source of truth
+- **Decision:** `data/metadata/raw_manifest.csv` (committed) lists every raw file: path, sha256, clip_id, size, source type, provisional session, capture time. No frames, faces, audio or measurements. `ramz ingest` rewrites it from disk and prints a warning when it differs from the previous version. `ramz compare-manifest OTHER.csv` compares it with another machine's inventory or manifest by content hash (missing / extra / renamed).
+- **Why:** on 2026-11-15 the Google Drive folder turned out to differ from the lab PC's folder (same total of 141, different files), and nothing in git could say which files. Media cannot be committed (privacy), but their fingerprints can.
+- **Alternatives:** trust the Drive folder (it changed silently); commit the inventory (it holds face measurements and is regenerated often).
+- **Effect on results:** every experiment can name the exact set of videos it used; lost or replaced files are caught by a git diff.
+- **Say it:** "We keep a fingerprint list of every video in version control, so we always know exactly which recordings exist and notice if one disappears."
