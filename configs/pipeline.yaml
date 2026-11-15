@@ -53,6 +53,9 @@ paths:
   manifest_landmarks: data/manifests/manifest_landmarks.parquet   # Stage 4 per-clip stats (+ .csv)
   landmarks_reports: reports/landmarks                # Stage 4 overlays, contact sheet, REPORT.md (faces!)
   landmarks_report_tracked: docs/STAGE4_LANDMARKS_REPORT.md   # COMMITTED copy of reports/landmarks/REPORT.md (no media in it)
+  manifest_views: data/manifests/manifest_views.parquet   # Stage 5 per-clip trims, jitter, quality (+ .csv)
+  views_reports: reports/views                        # Stage 5 contact sheets, trim plots, REPORT.md (faces!)
+  views_report_tracked: docs/STAGE5_VIEWS_REPORT.md  # COMMITTED copy of reports/views/REPORT.md (no media in it)
   whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
 
 ingest:                                  # Stage 1
@@ -207,19 +210,51 @@ landmarks_report:                        # Stage 4 report only (NOT in the landm
     eye_down_rel: 0.12                   # median eyeLookDown above the speaker's own median (reading from a sheet); top ~2.5%
     min_aperture_range: 0.05             # lip-opening range (p90-p10 of inner gap / mouth width) below this = lips barely move
 
-smoothing:                               # Stage 5; choose by measured jitter
-  method: savgol                         # savgol | one_euro
-  savgol_window: 7
+alignment:                               # Stage 5: canonical face template for OUR views (mouth, face, landmarks)
+  # Template coordinates: origin between the outer eye corners, x towards the image right, unit = outer eye-corner
+  # distance (IOD). Point positions = medians of 11,574 frames of the 2026-11 data (made left/right symmetric), then
+  # FROZEN here so adding data never moves existing crops (D030).
+  template:                              # MediaPipe mesh index: [x, y]
+    33: [-0.5, 0.0]                      # right eye outer corner (image left)
+    133: [-0.19, 0.006]                  # right eye inner corner
+    362: [0.19, 0.006]                   # left eye inner corner
+    263: [0.5, 0.0]                      # left eye outer corner
+    6: [0.0, 0.023]                      # nose root
+    1: [0.0, 0.38]                       # nose tip
+  mouth_crop: {center: [0.0, 0.78], side: 1.2}   # lips p99 extent (0.34 x, 0.31 y) + mouth-centre spread (y 0.64-0.83) + chin p99 (y 1.38)
+  face_crop: {center: [0.0, 0.38], side: 2.2}    # face oval p1-p99: x -0.82..0.88, y -0.64..1.38
+
+smoothing:                               # Stage 5: smoothing of the per-frame similarity transform (our views)
+  method: savgol                         # savgol | one_euro | none: chosen by measurement (D031): zero lag, offline
+  savgol_window: 11                      # 11 removes only frame-to-frame noise (residual lag-1 autocorr 0.02); 15 removes real motion
   savgol_poly: 2
+  one_euro: {min_cutoff: 1.0, beta: 0.05, d_cutoff: 1.0}
 
 views:                                   # Stage 5; adding a view = config change + re-run of Stage 5 only
-  mouth: {size: 112, color: rgb}
-  face: {size: 224, color: rgb}
-  mouth_pretrained: {size: 96, color: gray, match: auto_avsr}   # placeholder until the source is read
-  landmarks: {}
+  dataset_version: v1                    # data/processed/<dataset_version>/views/<view>/<clip_id>.npy
+  mouth: {size: 112}                     # RGB uint8, our template (training random-crops 96 / 88)
+  face: {size: 224}                      # RGB uint8, our template
+  mouth_pretrained:                      # auto-AVSR (Ma et al. 2023) mouth crop, replicated from its code (D030)
+    size: 96                             # RGB uint8 stored; gray + normalised at load
+    align: fan68                         # fan68 (our 478 points mapped to their 68-point layout) | blazeface4 (their MediaPipe path)
+    reference: .cache/models/auto_avsr/retinaface/20words_mean_face.npy   # Apache 2.0, from github.com/mpc001/auto_avsr
+    reference_sha256: dbf68b2044171e1160716df7c53e8bbfaa0ee8c61fb41171d04cb6092bb81422
+    reference_url: https://raw.githubusercontent.com/mpc001/auto_avsr/main/preparation/detectors/retinaface/20words_mean_face.npy
+    reference_size: 256                  # their STD_SIZE: the mean face lives in a 256 x 256 frame
+    window_margin: 12                    # landmarks averaged over +/- window_margin // 2 frames
+    stable_points: [28, 33, 36, 39, 42, 45, 48, 54]   # 68-point ids used for the similarity transform (RetinaFace path)
+    mouth_points: [48, 68]               # crop centre = mean of 68-point ids 48..67
+    cut_threshold: 5                     # their cut_patch refuses a centre more than half-size + this from the frame centre
+    blazeface_min_confidence: 0.5
+    load: {crop: 88, gray: true, mean: 0.421, std: 0.165}   # their test transform (train: random crop 88 + time mask)
+  landmarks: {}                          # [T, F] float32: lip contour, apertures, mouth width, mouth blendshapes, head pose
+  occlusion: {robust_z: 6.0, min_change_iod: 0.12}   # lip shape jump: robust z AND > this x IOD per point per frame (fast
+                                                     # speech reaches 0.07, D032); a guard for demo videos
 
-trim:                                    # Stage 5
+trim:                                    # Stage 5: the speaker's own lip-movement window (never the prompter's speech)
   pad_s: 0.25
+  cluster_gap_s: 0.6                     # lip episodes closer than this belong to one utterance
+  audio_uninformative_frac: 0.8          # speech in more than this share of the clip (noisy room) -> lips decide alone
 
 quality:                                 # Stages 1, 5, 6, 9 (thresholds are placeholders until Stage 6 approval)
   duration_s: [0.5, 10.0]                # keep equal to ingest.CONFIG["duration"] until Stage 9 (test checks it)

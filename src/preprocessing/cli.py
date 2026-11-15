@@ -224,6 +224,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"landmarks: {e}", file=sys.stderr)
             return 1
 
+    if args.stage == "views":
+        from .views import run as run_views
+        try:
+            return run_views(cfg, args)
+        except FileNotFoundError as e:
+            print(f"views: {e}", file=sys.stderr)
+            return 1
+
     if args.stage == "label":
         from .labels_pages import run as run_label
         try:

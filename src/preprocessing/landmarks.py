@@ -162,18 +162,20 @@ def decode(path: Path, start: Optional[float], end: Optional[float], fps: float,
         proc.wait()
 
 
-def landmark_clip(item: dict) -> dict:
-    """Two-pass landmarks for one clip; writes <clip_id>.npz + .json. Top level for worker processes."""
+def compute_landmarks(path: Path, start_s: Optional[float], end_s: Optional[float], w: int, h: int, interlaced: bool,
+                      cfg: dict, model: str) -> dict[str, Any]:
+    """The two-pass landmarker over one clip (or a time range): arrays landmarks [T,478,3] px, detected [T], detector [T],
+    head_pose [T,4,4], blendshapes [T,52], plus jumps_rejected and max_faces. Used by Stage 4 (cached) and by
+    preprocess_video when no cached landmarks are given (the demo)."""
     import cv2
-    cfg, lc = item["cfg"], item["cfg"]["landmarks"]
+    lc = cfg["landmarks"]
     fps, max_side = cfg["decode"]["target_fps"], cfg["decode"]["detect_max_side_px"]
-    mp, p1, p2 = _landmarkers(item["model"], lc)
-    W, H = int(item["w"]), int(item["h"])
+    mp, p1, p2 = _landmarkers(model, lc)
+    W, H = int(w), int(h)
     scale = min(1.0, max_side / max(W, H))
-    t0 = time.time()
     lms, det, pose, blend = [], [], [], []
     box, n_faces_max = None, 0
-    for i, frame in enumerate(decode(REPO_ROOT / item["rel_path"], item.get("start_s"), item.get("end_s"), fps, W, H, item.get("interlaced", False))):
+    for i, frame in enumerate(decode(path, start_s, end_s, fps, W, H, interlaced)):
         full = None
         if box is None or i % lc["keyframe_interval"] == 0:
             small = cv2.resize(frame, (max(1, int(W * scale)), max(1, int(H * scale))), interpolation=cv2.INTER_AREA) if scale < 1 else frame
@@ -220,13 +222,25 @@ def landmark_clip(item: dict) -> dict:
     lm, filled = fill_gaps(lm, ok2, lc["max_gap_frames"])
     detector[jumps] = DET_NONE
     detector[filled] = DET_INTERP
+    return {"landmarks": lm, "detected": ok2, "detector": detector, "head_pose": np.array(pose, dtype=np.float32).reshape(T, 4, 4),
+            "blendshapes": np.array(blend, dtype=np.float32).reshape(T, 52), "jumps_rejected": int(jumps.sum()), "max_faces": n_faces_max}
+
+
+def landmark_clip(item: dict) -> dict:
+    """Two-pass landmarks for one clip; writes <clip_id>.npz + .json. Top level for worker processes."""
+    cfg = item["cfg"]
+    fps = cfg["decode"]["target_fps"]
+    W, H = int(item["w"]), int(item["h"])
+    t0 = time.time()
+    r = compute_landmarks(REPO_ROOT / item["rel_path"], item.get("start_s"), item.get("end_s"), W, H, item.get("interlaced", False),
+                          cfg, item["model"])
     out_dir = resolve_path(cfg, "landmarks_dir")
     out_dir.mkdir(parents=True, exist_ok=True)
     npz, side = out_dir / f"{item['clip_id']}.npz", out_dir / f"{item['clip_id']}.json"
-    np.savez_compressed(npz, landmarks=lm, detected=ok2, detector=detector, head_pose=np.array(pose, dtype=np.float32).reshape(T, 4, 4),
-                        blendshapes=np.array(blend, dtype=np.float32).reshape(T, 52))
-    stats = clip_stats(lm, detector, np.array(pose, dtype=np.float32).reshape(T, 4, 4), cfg)
-    stats.update(jumps_rejected=int(jumps.sum()), max_faces=n_faces_max, runtime_s=round(time.time() - t0, 2))
+    np.savez_compressed(npz, landmarks=r["landmarks"], detected=r["detected"], detector=r["detector"], head_pose=r["head_pose"],
+                        blendshapes=r["blendshapes"])
+    stats = clip_stats(r["landmarks"], r["detector"], r["head_pose"], cfg)
+    stats.update(jumps_rejected=r["jumps_rejected"], max_faces=r["max_faces"], runtime_s=round(time.time() - t0, 2))
     write_sidecar(side, {**item["meta"], "clip_id": item["clip_id"], "kind": item["kind"], "rel_path": item["rel_path"],
                          "start_s": item.get("start_s"), "end_s": item.get("end_s"), "fps": fps, "size": [W, H],
                          "face_model_sha256": item["model_sha256"], "stats": stats})

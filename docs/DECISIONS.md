@@ -209,3 +209,62 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
 - **Not yet done:** the weights are not downloaded (lab PC, about 1 GB each; ask first, hard rule 11).
 - **Say it:** "The pretrained code is open source; the pretrained weights come from research datasets that allow non-commercial academic use, which is what our project is."
 - **Report impact:** cite auto-AVSR (Ma, Haliassos, Fernandez-Lopez, Chen, Petridis, Pantic, "Auto-AVSR: Audio-Visual Speech Recognition with Automatic Labels", ICASSP 2023, doi 10.1109/ICASSP49357.2023.10096889), name the checkpoint and its training data, and state that the demo is non-commercial.
+
+## D030. Stage 5 alignment: our template, and an exact replica of the auto-AVSR mouth crop
+- **Decision (our views `mouth`, `face`, `landmarks`):**
+  - **Transform:** per frame, a least-squares similarity transform maps 6 rigid MediaPipe points (the 4 eye corners, nose root 6, nose tip 1) onto a fixed template. The template's origin is between the outer eye corners, and its unit is their distance (IOD).
+  - **Template:** the medians of all 11,574 frames of the 2026-11 data, made left/right symmetric and frozen in `alignment.template`, so new data never moves existing crops.
+  - **Crops:** the mouth crop is a fixed window of 1.2 IOD, centred 0.78 IOD below the eyes. It covers the lip extent (p99 0.34 x 0.31 IOD), the spread of the mouth centre (0.64-0.83) and the chin (p99 at 1.38). The face crop is 2.2 IOD.
+  - **Motion kept:** the transform uses only rigid points, so lip and jaw movement stay in the crop.
+- **Decision (`mouth_pretrained`):** auto-AVSR's own steps, re-implemented from its code (D029; `align.avsr_*`):
+  1. Landmarks are interpolated, then averaged over +/-6 frames and re-centred on the current frame.
+  2. `cv2.estimateAffinePartial2D(..., LMEDS)` maps the 8 stable points (68-point ids 28, 33, 36, 39, 42, 45, 48, 54) onto `20words_mean_face.npy`, a 256 x 256 frame. Its sha256 is recorded in the config.
+  3. A 96 x 96 patch is cut around the mean of mouth points 48-67, with their rounding, and stored RGB.
+  4. At load: /255, centre crop 88, grayscale, normalise 0.421 / 0.165.
+
+  **Mapping our points to their layout:** semantic points map one to one: eye corners 33/133/362/263, mouth corners 61/291, the lip contours, nose tip 1, nose base 2, and the bridge interpolated from 6 to 1. Contour samples (jaw, brows, eyelids, nostrils) use the nearest vertex of the same contour after alignment. After alignment our stable points lie 0.4-4.4 px from the reference in its 256 px frame, and the mouth centre 2 px.
+
+  **Their MediaPipe path** (BlazeFace, 4 key points) is the switch `align: blazeface4`. Which of the two works better is measured when fine-tuning on the lab PC.
+- **Two deliberate differences:**
+  - Frames are shrunk with area averaging before the warp. Our faces are 3-5x larger than LRS3's, so a direct bilinear warp would alias.
+  - Crops are stored losslessly; theirs were re-encoded as mp4. Stage 8's compression augmentation covers that gap.
+- **Why:** pretrained weights only work when the input looks like their training input, and our own views need the same mouth size and position at any resolution or distance.
+- **Effect on results:** the same mouth framing in every clip, for every speaker and device, and a pretrained-compatible view without running their RetinaFace / FAN detector, which needs PyTorch.
+- **Say it:** "Every mouth crop is cut the same way regardless of phone or distance, and the crop for the pretrained model reproduces that model's own preprocessing step by step."
+- **Report impact:** describe the mouth crop as template-aligned (a similarity transform on eye and nose points), not as a fixed box around detected lips, and name auto-AVSR's preprocessing as the source of the pretrained-model crop.
+
+## D031. Smoothing of the crop transform: Savitzky-Golay, window 11
+- **Decision:** smooth the per-frame transform parameters (log scale, angle, translation) with a Savitzky-Golay filter, window 11, order 2.
+- **Measured (47 clips, mouth-view pixels):**
+
+  | Filter | Noise (median second difference of the crop centre) | Lag behind head motion |
+  |---|---|---|
+  | none (raw) | 1.33 | none |
+  | Savitzky-Golay, window 7 | 0.40 | 0 frames (centred) |
+  | Savitzky-Golay, window 11 | 0.23 | 0 frames (centred) |
+  | One-Euro | 0.24 | 1 frame typically, up to 3 (causal) |
+
+  What the filter removes, checked by its lag-1 autocorrelation: window 11 removes only uncorrelated noise (0.02). Window 15 starts to remove correlated, real motion (0.20), and window 7 leaves noise in (-0.36).
+- **Why:** window 11 gives the same noise reduction as One-Euro with no lag. Processing is offline, even in the demo, which receives a whole video, so a centred filter is allowed. One-Euro would be the choice for live video.
+- **Alternatives:** One-Euro (lags); Savitzky-Golay 7, the CLAUDE.md default (leaves noise); no smoothing (crops shake about 1.3 px per frame).
+- **Say it:** "We measured how much the crop shakes with each filter and chose the one that removes the shake without lagging behind the head."
+
+## D032. The training trim is the speaker's own lip-movement window; occlusion guard
+- **Decision:**
+  - **Lip episodes:** found from THIS speaker's inner-lip opening, using the Stage 2b rule `segments.lip_episodes`, now on the precise Stage 4 landmarks at 25 fps.
+  - **Grouping:** episodes closer than 0.6 s form one utterance.
+  - **Choosing the utterance** (the `trim_source` value):
+
+    | Case | Kept | `trim_source` |
+    |---|---|---|
+    | Speech overlaps lip movement | the utterance overlapping the speech most | `both` |
+    | Speech covers more than 80% of the clip, or overlaps no lip movement | the utterance with the most lip movement | `visual` |
+    | No lip movement at all | the whole clip, flagged | `full_fallback` |
+
+    The 80% case is common: Silero often merges the prompt and the repeat into one speech region, and the 11-10 room has background voices.
+  - **Padding:** 0.25 s on each side.
+  - **Audio never sets the window on its own,** so the off-camera prompter, who speaks while these lips are still, is never inside it.
+  - **Views keep the full clip;** the trim is metadata.
+- **Occlusion guard:** MediaPipe gives no per-point confidence, so a frame is flagged when the lip contour jumps: robust z > 6 AND more than 0.12 IOD per point in one frame. The absolute floor is needed because fast speech reaches 0.07 (S04 opening wide), which a z-score alone flagged as occlusion in the pilot.
+- **Per-clip lip motion:** p90 - p10 of the inner lip opening inside the trim, stored for every clip. Mahnoor asked to track whether low-movement speakers do worse (Stage 6).
+- **Say it:** "Each clip is trimmed to the stretch where the person on screen moves their lips, so the voice that read the phrase to them first is never part of the training input."
