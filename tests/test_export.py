@@ -19,8 +19,8 @@ CFG = load_config()
 
 
 def latest_zip():
-    z = sorted(resolve_path(CFG, "exports_dir").glob(f"{CFG['export']['name']}_{CFG['export']['version']}_*.zip"),
-               key=lambda p: p.stat().st_mtime)
+    z = sorted((p for p in resolve_path(CFG, "exports_dir").glob(f"{CFG['export']['name']}_{CFG['export']['version']}_*.zip")
+                if not p.stem.endswith("_mp4")), key=lambda p: p.stat().st_mtime)    # the npy package, never the mp4 one
     if not z:
         pytest.skip("no export package yet (run `ramz export`)")
     return z[-1]
