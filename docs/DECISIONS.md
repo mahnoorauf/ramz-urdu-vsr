@@ -373,3 +373,19 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
 - **Effect:** the novel-phrase scheme (word / character / phoneme models only) has 20 withheld test clips over the 5 folds, scored separately.
 - **Report impact:** the novel-phrase set in the report becomes P02, P04, P30 (it was P04, P18, P30).
 
+## D039. Export package for training the phrase classifiers (`ramz export`)
+- **Decision (Mahnoor, 2026-11-18):** `ramz export` builds `data/exports/ramz_export_v1_<short commit>.zip` (git-ignored). Everything is trimmed to the speaker's own lip window and is per clip in use.
+  - **ROI:** `roi/<clip_id>.npy`, uint8 (T, 96, 96). The Stage 5 `mouth_pretrained` crop (auto-AVSR alignment), converted to gray with torchvision's weights (0.2989, 0.587, 0.114), BEFORE the model-time centre crop 88 and normalisation (mean 0.421, std 0.165).
+  - **Lip features:** `landmarks/<clip_id>.npy`, float32 (T, 170): 40 lip points in template coordinates, mouth width, outer / inner height, inner / outer opening ratio, and first differences. Per-frame geometric normalisation only, no dataset-level standardisation. Validity masks are written only for clips with interpolated frames (none today).
+  - **Metadata:** `index.csv` (labels, official Urdu, device, QC, `scored`, `fold0..fold4` roles), `classes.json`, phrases.csv + its Urdu lock, the frozen v1 split files, `splits/loso_assignments.csv`, README.md, `export_meta.json` and SHA256SUMS.txt.
+  - **Never included:** the face view, raw video, audio or full faces. Speaker IDs are metadata only.
+- **Checks:** the package is loaded back after building (`check_export`):
+  - shapes, dtypes and labels;
+  - no speaker in two roles of any fold;
+  - WhatsApp never scored;
+  - no forbidden files.
+
+  A test also shows that the README's model-time recipe on the exported gray ROI equals auto-AVSR's own transform of the stored RGB crop, up to the uint8 rounding of the gray value (at most 0.5/255).
+- **Privacy:** the ROI shows the mouth area of consenting speakers. The README asks that the package stays inside the project team and is never uploaded to online services or public repositories.
+- **Say it:** "Our teammates got only mouth crops and lip measurements, with the fold assignments fixed, so every model is trained and tested the same way."
+

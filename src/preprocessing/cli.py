@@ -93,6 +93,11 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--approve", action="store_true", help="record the hash of the current Urdu text as approved")
     q.add_argument("--by", default="", help="who approved (with --approve)")
     q.add_argument("--config", default=None, help="pipeline config (default: configs/pipeline.yaml)")
+    e = sub.add_parser("export", help="tool: model-ready package (mouth ROI, lip features, index, splits) in data/exports/",
+                       description="Build data/exports/ramz_export_<version>_<commit>.zip (git-ignored): grayscale mouth ROI and "
+                                   "lip features per clip (trimmed), index.csv with fold roles, phrases, frozen splits, README. "
+                                   "No faces, audio or raw video. The package is loaded back and checked.")
+    e.add_argument("--config", default=None, help="pipeline config (default: configs/pipeline.yaml)")
     p = sub.add_parser("compare-manifest", help="tool: compare the raw manifest with another file list by sha256",
                        description="Compare data/metadata/raw_manifest.csv (or --ours) with another machine's "
                                    "inventory.csv or raw_manifest.csv by content hash; lists missing, extra and "
@@ -195,6 +200,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.stage == "phrases":
         from .urdu import run_cli
         return run_cli(cfg, approve=args.approve, approved_by=args.by)
+
+    if args.stage == "export":
+        from .export import run as run_export
+        try:
+            return run_export(cfg, args)
+        except (FileNotFoundError, ValueError) as e:
+            print(f"export: {e}", file=sys.stderr)
+            return 1
 
     if args.stage == "compare-manifest":
         from .raw_manifest import run_compare

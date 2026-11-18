@@ -228,6 +228,7 @@ data/processed/*
 data/interim/
 data/dataset/
 data/manifests/
+data/exports/
 reports/
 .cache/
 *.mp4

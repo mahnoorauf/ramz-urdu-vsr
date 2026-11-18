@@ -65,6 +65,7 @@ paths:
   splits_frozen_dir: data/metadata/splits           # COMMITTED frozen versions <scheme>_v<n>.csv + .json (never changed silently)
   splits_reports: reports/splits
   splits_report_tracked: docs/STAGE7_SPLITS_REPORT.md   # COMMITTED split report (no media)
+  exports_dir: data/exports                         # model-ready export packages (git-ignored: mouth images of real people)
   whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
 
 ingest:                                  # Stage 1
@@ -295,6 +296,13 @@ qc:                                      # Stage 6: flag, never delete. NOTHING 
     trim_rel: {warn_below: 0.6, warn_above: 1.8}        # trim much shorter / longer than the same phrase's median
     brightness: {warn_below: 40, warn_above: 220}
     exposure_clip_frac: {warn_above: 0.05}
+
+export:                                  # `ramz export` (D039): package for training (no faces, no audio, no raw video)
+  name: ramz_export
+  version: v1
+  splits_version: 1                      # the frozen split files to include (data/metadata/splits/*_v<n>)
+  roi_view: mouth_pretrained             # auto-AVSR-aligned mouth crop, 96 x 96, stored RGB in Stage 5
+  gray_weights: [0.2989, 0.587, 0.114]   # torchvision rgb_to_grayscale = auto-AVSR's Grayscale() (R, G, B)
 
 splits:                                  # Stage 7 (D036-D038)
   min_train_reps: 3                      # reported per fold; P10 (2 clips) and P27 (3 clips) cannot reach it
