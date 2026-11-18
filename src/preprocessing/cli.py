@@ -98,6 +98,7 @@ def build_parser() -> argparse.ArgumentParser:
                                    "lip features per clip (trimmed), index.csv with fold roles, phrases, frozen splits, README. "
                                    "No faces, audio or raw video. The package is loaded back and checked.")
     e.add_argument("--config", default=None, help="pipeline config (default: configs/pipeline.yaml)")
+    e.add_argument("--mp4", action="store_true", help="lossless mp4 package (mouth_pretrained gray 96 + mouth 112 RGB), verified byte-identical")
     p = sub.add_parser("compare-manifest", help="tool: compare the raw manifest with another file list by sha256",
                        description="Compare data/metadata/raw_manifest.csv (or --ours) with another machine's "
                                    "inventory.csv or raw_manifest.csv by content hash; lists missing, extra and "

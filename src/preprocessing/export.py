@@ -296,7 +296,213 @@ def check_export(zpath: Path, k: int) -> dict[str, Any]:
     return out
 
 
+# ----------------------------------------------------------------------------- lossless mp4 variant
+MP4_VIEWS = {   # folder -> (Stage 5 view, ffmpeg input pix_fmt, encoder, encoder pix_fmt, decode format, frame shape)
+    "mouth_pretrained": ("mouth_pretrained", "gray", "libx264", "gray", "gray", (96, 96)),
+    "mouth": ("mouth", "rgb24", "libx264rgb", "rgb24", "rgb24", (112, 112, 3)),
+}
+
+
+def mp4_name(clip_id: str, speaker_id: str, phrase_id: str) -> str:
+    return f"{clip_id}_{speaker_id}_{phrase_id}.mp4"
+
+
+def encode_lossless(frames: np.ndarray, folder: str, path: Path, fps: int) -> None:
+    """Mathematically lossless H.264 (qp 0, High 4:4:4 Predictive): gray -> libx264 4:0:0 tagged full range;
+    RGB -> libx264rgb (no RGB->YUV conversion, which would round). Raw frames are piped in; nothing else is written."""
+    from .tools import find_tool
+    _, pin, codec, pout, _, _ = MP4_VIEWS[folder]
+    H, W = frames.shape[1:3]
+    cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", pin, "-s", f"{W}x{H}", "-framerate", str(fps),
+           "-i", "-", "-c:v", codec, "-qp", "0", "-preset", "veryslow", "-pix_fmt", pout]
+    if pout == "gray":
+        cmd += ["-color_range", "pc", "-x264-params", "fullrange=on"]
+    cmd += ["-movflags", "+faststart", str(path)]
+    subprocess.run(cmd, input=np.ascontiguousarray(frames).tobytes(), check=True)
+
+
+def decode_mp4(path: Path, folder: str) -> tuple[np.ndarray, np.ndarray]:
+    """(frames decoded by ffmpeg, frames decoded by PyAV): both must equal the stored array."""
+    import av
+    from .tools import find_tool
+    fmt, shape = MP4_VIEWS[folder][4], MP4_VIEWS[folder][5]
+    out = subprocess.run([find_tool("ffmpeg"), "-v", "error", "-i", str(path), "-f", "rawvideo", "-pix_fmt", fmt,
+                          "-fps_mode", "passthrough", "-"], capture_output=True, check=True).stdout
+    a = np.frombuffer(out, np.uint8).reshape((-1,) + shape)
+    with av.open(str(path)) as c:
+        b = np.stack([f.to_ndarray(format=fmt) for f in c.decode(video=0)])
+    return a, b
+
+
+def readme_mp4(cfg: dict, meta: dict, idx: list[dict]) -> str:
+    lc = cfg["views"]["mouth_pretrained"]["load"]
+    crop = lc["crop"]
+    off = int(round((cfg["views"]["mouth_pretrained"]["size"] - crop) / 2))
+    spk = sorted({r["speaker_id"] for r in idx})
+    fem = sorted({r["speaker_id"] for r in idx if r["gender"] == "female"})
+    L = chr(10)
+    return L.join([
+        f"# Ramz export {meta['version']}, lossless mp4 ({meta['date']})", "",
+        "The same trimmed clips as the npy package (roi/*.npy), stored as LOSSLESS H.264 mp4 for the private Drive. "
+        "Decoding a file gives back exactly the stored pixels: checked for every file with ffmpeg and PyAV before zipping.", "",
+        "**Privacy.** The videos show the mouth area of real people who consented to this project. Keep them inside the project "
+        "team (private Drive only): never upload them to an online service, a public repository or a shared notebook. No full "
+        "faces, no audio. Speaker IDs are anonymous and are metadata only, never a model feature.", "",
+        "## Provenance", "",
+        f"- git commit: `{meta['commit']}`" + (" (working tree had uncommitted changes)" if meta["dirty"] else ""),
+        f"- preprocessing config hash (Stage 5 views): `{meta['views_config_hash']}`; export config hash: `{meta['export_config_hash']}`",
+        f"- dataset manifest hash: `{meta['dataset_hash']}`; split files: frozen v{meta['splits_version']}", "",
+        "## Contents", "",
+        "| path | what | decoded shape / dtype |", "|---|---|---|",
+        "| `mouth_pretrained/<clip_id>_<speaker_id>_<phrase_id>.mp4` | gray mouth ROI, auto-AVSR alignment, 96 x 96, 25 fps; "
+        "identical to `roi/<clip_id>.npy` of the npy package | (T, 96, 96) uint8 |",
+        "| `mouth/<clip_id>_<speaker_id>_<phrase_id>.mp4` | our 112 x 112 RGB mouth view (template alignment), 25 fps | (T, 112, 112, 3) uint8 |",
+        "| `index.csv` | one row per clip: labels, metadata, `fold0`..`fold4` roles, `mp4_mouth_pretrained`, `mp4_mouth` | csv |",
+        "| `classes.json`, `phrases.csv`, `phrases_urdu.lock.json` | class ids (P01..P30 -> 0..29) and the approved phrases | json / csv |",
+        "| `splits/` | frozen split files (kfold5, loso, novel_phrase, debug) and `loso_assignments.csv` | csv |",
+        "| `SHA256SUMS.txt`, `export_meta.json` | checksums, provenance | text / json |", "",
+        "No face view, no audio, no raw video.", "",
+        "## Codec (why it is lossless)", "",
+        "- `mouth_pretrained`: H.264 High 4:4:4 Predictive, `libx264 -qp 0`, monochrome (4:0:0), tagged full range (0-255).",
+        "- `mouth`: H.264 High 4:4:4 Predictive, `libx264rgb -qp 0`: RGB is coded directly, because converting RGB to YUV "
+        "would round the pixels.",
+        "- qp 0 is the mathematically lossless mode of H.264. The files need a decoder that supports the 4:4:4 profile "
+        "(ffmpeg, PyAV, VLC; not every phone or browser).", "",
+        "## Load one clip into a uint8 array", "", "```python",
+        "import av, numpy as np",
+        "def load(path, fmt):   # fmt='gray' -> (T, 96, 96); fmt='rgb24' -> (T, 112, 112, 3)",
+        "    with av.open(path) as c:",
+        "        return np.stack([f.to_ndarray(format=fmt) for f in c.decode(video=0)])",
+        "roi = load('mouth_pretrained/<clip_id>_<speaker_id>_<phrase_id>.mp4', 'gray')   # uint8, equal to roi/<clip_id>.npy",
+        "```", "",
+        "Without PyAV: `ffmpeg -i FILE -f rawvideo -pix_fmt gray -` (or `rgb24`), then `np.frombuffer(...).reshape(-1, 96, 96)`. "
+        "Never judge pixel values from a video player's screenshot: players rescale and colour-convert for display.", "",
+        "## Model-time steps (architectures A and B, mouth_pretrained)", "",
+        f"Divide by 255; centre crop {crop} x {crop} (rows/cols {off}:{off + crop}); normalise with mean {lc['mean']} and std "
+        f"{lc['std']} (auto-AVSR and AV-HuBERT use the same constants). Training: random {crop} crop instead of the centre crop.", "",
+        "## Split rules", "",
+        "Speaker-disjoint in every fold; tune only on the `val` speaker; use the `test` speakers once; clips with `scored = false` "
+        "(S13's WhatsApp clips) train but are never scored; report mean +/- std over the 5 folds plus the clip-weighted accuracy "
+        "and a per-speaker table (the LOSO folds of S04 and S10 are tiny). Fit any normalisation or scaling on training clips only.", "",
+        "## Known limitations", "",
+        f"- {len(idx)} clips from {len(spk)} speakers ({len(fem)} female, {len(spk) - len(fem)} male).",
+        "- Gender = device: all women were recorded on the other phone and all men on the Pixel.",
+        "- P10 has only 2 clips and P27 only 3 in the whole dataset.",
+        "- The 540-clip 12 / 2 / 4 split in our architecture document cannot be used until more data is recorded.", ""]) + L
+
+
+def build_mp4_export(cfg: dict) -> Path:
+    """Lossless mp4 package. Every file is decoded back (ffmpeg and PyAV) and compared with the stored array BEFORE the
+    zip is written; any mismatch stops the export and no zip is written."""
+    import pandas as pd
+    from .splits import dataset_hash, load_dataset
+    from .views import HASH_SECTIONS as VIEW_SECTIONS, hash_cfg, views_dir
+    ec = cfg["export"]
+    fps = cfg["decode"]["target_fps"]
+    d = load_dataset(cfg)
+    h = dataset_hash(d, cfg)
+    fz = resolve_path(cfg, "splits_frozen_dir")
+    sv = ec["splits_version"]
+    if json.loads((fz / f"kfold5_v{sv}.json").read_text(encoding="utf-8"))["dataset_hash"] != h:
+        raise ValueError("the data changed since the frozen splits: regenerate and approve new splits first")
+    views = pd.read_parquet(resolve_path(cfg, "manifest_views")).set_index("clip_id")
+    qc = pd.read_parquet(resolve_path(cfg, "qc_status")).set_index("clip_id")
+    classes = json.loads((resolve_path(cfg, "encodings_dir") / "classes.json").read_text(encoding="utf-8"))
+    kf = pd.read_csv(fz / f"kfold5_v{sv}.csv", dtype=str)
+    folds = {int(f): dict(zip(g.clip_id, g.role)) for f, g in kf.groupby("fold")}
+    commit, dirty = _git_short()
+    stamp = datetime.now(timezone.utc)
+    name = f"{ec['name']}_{ec['version']}_{commit}_mp4"
+    out_dir = resolve_path(cfg, "exports_dir")
+    stage = out_dir / f".{name}.tmp"
+    if stage.exists():
+        shutil.rmtree(stage)
+    for f in list(MP4_VIEWS) + ["splits"]:
+        (stage / f).mkdir(parents=True)
+    vdir = views_dir(cfg)
+    idx = build_index(cfg, d, views, qc, folds, classes)
+    problems = []
+    for row in idx:
+        vw = views.loc[row["clip_id"]]
+        s0, s1 = int(vw.start_frame), int(vw.end_frame)
+        fn = mp4_name(row["clip_id"], row["speaker_id"], row["phrase_id"])
+        for folder, spec in MP4_VIEWS.items():
+            arr = np.load(vdir / spec[0] / f"{row['clip_id']}.npy")[s0:s1]
+            if folder == "mouth_pretrained":
+                arr = to_gray(arr, ec["gray_weights"])
+            p = stage / folder / fn
+            encode_lossless(arr, folder, p, fps)
+            a, b = decode_mp4(p, folder)
+            ok_a = a.shape == arr.shape and np.array_equal(a, arr)
+            ok_b = b.shape == arr.shape and np.array_equal(b, arr)
+            if not (ok_a and ok_b):
+                problems.append(f"{folder}/{fn}: decoded {a.shape} / {b.shape} vs stored {arr.shape}, identical {ok_a} / {ok_b}")
+            row[f"mp4_{folder}"] = f"{folder}/{fn}"
+    if problems:
+        shutil.rmtree(stage)
+        raise ValueError("NOT lossless, no zip written: " + "; ".join(problems[:5]) + (f" (+{len(problems) - 5} more)" if len(problems) > 5 else ""))
+    pd.DataFrame(idx).to_csv(stage / "index.csv", index=False, encoding="utf-8", lineterminator=chr(10))
+    (stage / "classes.json").write_text(json.dumps(classes, indent=2), encoding="utf-8")
+    shutil.copy2(resolve_path(cfg, "phrases_csv"), stage / "phrases.csv")
+    shutil.copy2(resolve_path(cfg, "phrases_lock"), stage / "phrases_urdu.lock.json")
+    for p in sorted(fz.glob(f"*_v{sv}.*")):
+        shutil.copy2(p, stage / "splits" / p.name)
+    loso = pd.read_csv(fz / f"loso_v{sv}.csv", dtype=str)
+    pd.DataFrame([{"fold": int(f), "test_speaker": g[g.role == "test"].speaker_id.iloc[0], "val_speaker": g[g.role == "val"].speaker_id.iloc[0]}
+                  for f, g in loso.groupby(loso.fold.astype(int))]).to_csv(stage / "splits" / "loso_assignments.csv", index=False, lineterminator=chr(10))
+    meta = {"version": ec["version"], "date": stamp.strftime("%Y-%m-%d"), "commit": commit, "dirty": dirty,
+            "views_config_hash": config_hash(hash_cfg(cfg), VIEW_SECTIONS), "export_config_hash": config_hash(cfg, ("export",)),
+            "dataset_hash": h, "splits_version": sv}
+    (stage / "README.md").write_text(readme_mp4(cfg, meta, idx), encoding="utf-8")
+    (stage / "export_meta.json").write_text(json.dumps({**meta, "clips": len(idx), "format": "lossless mp4 (H.264 qp 0)",
+                                                        "verified_identical": "every file, ffmpeg and PyAV",
+                                                        "created": stamp.isoformat(timespec="seconds")}, indent=2), encoding="utf-8")
+    files = sorted(p for p in stage.rglob("*") if p.is_file())
+    (stage / "SHA256SUMS.txt").write_text(chr(10).join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(stage).as_posix()}"
+                                                       for p in files) + chr(10), encoding="utf-8")
+    zpath = out_dir / f"{name}.zip"
+    with zipfile.ZipFile(zpath, "w") as z:
+        for p in sorted(q for q in stage.rglob("*") if q.is_file()):
+            z.write(p, f"{name}/{p.relative_to(stage).as_posix()}",
+                    compress_type=zipfile.ZIP_STORED if p.suffix == ".mp4" else zipfile.ZIP_DEFLATED)
+    shutil.rmtree(stage)
+    return zpath
+
+
+def check_mp4_export(zpath: Path, k: int) -> dict[str, Any]:
+    """Re-open the zip: every listed mp4 present and decoding to the frame count in index.csv, folds speaker-disjoint,
+    nothing forbidden (no face view, audio, raw video)."""
+    import tempfile
+    import pandas as pd
+    with zipfile.ZipFile(zpath) as z:
+        names = z.namelist()
+        root = names[0].split("/")[0]
+        assert not [n for n in names if "/face/" in n or n.lower().endswith((".wav", ".mp3", ".m4a", ".png", ".jpg"))]
+        assert not [n for n in names if n.endswith(".mp4") and n.split("/")[1] not in MP4_VIEWS]
+        idx = pd.read_csv(io.BytesIO(z.read(f"{root}/index.csv")))
+        with tempfile.TemporaryDirectory() as td:
+            for r in idx.itertuples():
+                for folder in MP4_VIEWS:
+                    rel = getattr(r, f"mp4_{folder}")
+                    assert rel == f"{folder}/{mp4_name(r.clip_id, r.speaker_id, r.phrase_id)}"
+                    p = Path(td) / "x.mp4"
+                    p.write_bytes(z.read(f"{root}/{rel}"))
+                    a, _ = decode_mp4(p, folder)
+                    assert len(a) == r.n_frames and a.shape[1:] == MP4_VIEWS[folder][5], (rel, a.shape)
+        for f in range(k):
+            roles = idx.assign(role=idx[f"fold{f}"].replace({"excluded": "train"})).groupby("speaker_id").role.nunique()
+            assert (roles == 1).all()
+        n_mp4 = sum(n.endswith(".mp4") for n in names)
+    return {"clips": len(idx), "mp4": n_mp4, "files": len(names), "size_mb": round(zpath.stat().st_size / 2**20, 1), "root": root}
+
+
 def run(cfg: dict, args) -> int:
+    if getattr(args, "mp4", False):
+        zpath = build_mp4_export(cfg)
+        s = check_mp4_export(zpath, cfg["splits"]["k"])
+        print(f"[export] {zpath} ({s['size_mb']} MB): {s['clips']} clips, {s['mp4']} lossless mp4 (every one decoded back "
+              f"byte-identical with ffmpeg and PyAV), {s['files']} files; checks passed")
+        return 0
     zpath = build_export(cfg)
     s = check_export(zpath, cfg["splits"]["k"])
     print(f"[export] {zpath} ({s['size_mb']} MB): {s['clips']} clips, {s['speakers']} speakers, {s['frames']} frames, "

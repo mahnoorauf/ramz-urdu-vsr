@@ -389,3 +389,17 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
 - **Privacy:** the ROI shows the mouth area of consenting speakers. The README asks that the package stays inside the project team and is never uploaded to online services or public repositories.
 - **Say it:** "Our teammates got only mouth crops and lip measurements, with the fold assignments fixed, so every model is trained and tested the same way."
 
+## D040. Lossless mp4 copies of the trimmed clips for the private Drive (`ramz export --mp4`)
+- **Decision (Mahnoor, 2026-11-18):** `ramz export --mp4` writes `ramz_export_v1_<commit>_mp4.zip` with every trimmed clip as LOSSLESS H.264 mp4 at 25 fps, named `<clip_id>_<speaker_id>_<phrase_id>.mp4`.
+  - **`mouth_pretrained/`:** gray 96x96, `libx264 -qp 0`, monochrome 4:0:0, tagged full range (metadata only). Identical to `roi/*.npy`.
+  - **`mouth/`:** 112x112 RGB via `libx264rgb -qp 0`. RGB is coded directly, because an RGB -> YUV conversion would round the pixels.
+  - **Also in the zip:** index.csv, splits/, phrases.csv + lock, classes, README with a PyAV loader.
+  - **Never included:** the face view.
+- **Verification:**
+  - Every file is decoded back with ffmpeg and with PyAV and compared byte for byte with the stored array BEFORE the zip is written; any mismatch stops the export.
+  - Tests cover random-noise frames (the worst case for a codec) and show that the gray mp4 equals `roi/<clip_id>.npy`.
+- **VLC 3.0.18:** plays both kinds. It reads every sample and decodes with its H.264 decoder (software for 4:0:0, since the GPU decoders do not support that profile).
+  - Its RGB on-screen-display overlay fails ("blending RGBA to GBR8"), which is cosmetic.
+  - Its snapshot filter rescales frames (96 -> 98 rows), so player screenshots are not a pixel-exact check. The README says so.
+- **Say it:** "The mp4 copies are lossless: decoding them gives back exactly the same pixels as the arrays we trained on."
+

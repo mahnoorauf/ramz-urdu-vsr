@@ -97,3 +97,52 @@ def test_folds_in_the_index_match_the_frozen_split_files():
         for r in kf.itertuples():
             assert idx.loc[r.clip_id, f"fold{r.fold}"] == r.role
         assert set(kf.dataset_hash) == {meta["dataset_hash"]}
+
+
+# ----------------------------------------------------------------------------- lossless mp4 package
+def test_lossless_mp4_round_trip_on_random_frames(tmp_path):
+    """Random noise is the hardest case for a codec: qp 0 must still give back every byte (gray and RGB)."""
+    from preprocessing.export import decode_mp4, encode_lossless
+    from preprocessing.tools import ToolNotFound, find_tool
+    try:
+        find_tool("ffmpeg")
+    except ToolNotFound:
+        pytest.skip("ffmpeg not installed")
+    rng = np.random.default_rng(0)
+    for folder, shape in (("mouth_pretrained", (9, 96, 96)), ("mouth", (9, 112, 112, 3))):
+        arr = rng.integers(0, 256, shape, dtype=np.uint8)
+        p = tmp_path / f"{folder}.mp4"
+        encode_lossless(arr, folder, p, 25)
+        a, b = decode_mp4(p, folder)
+        assert np.array_equal(a, arr) and np.array_equal(b, arr), folder
+
+
+def latest_mp4_zip():
+    z = sorted(resolve_path(CFG, "exports_dir").glob(f"{CFG['export']['name']}_{CFG['export']['version']}_*_mp4.zip"),
+               key=lambda p: p.stat().st_mtime)
+    if not z:
+        pytest.skip("no mp4 package yet (run `ramz export --mp4`)")
+    return z[-1]
+
+
+def test_the_mp4_package_loads_and_passes_every_check():
+    from preprocessing.export import check_mp4_export
+    s = check_mp4_export(latest_mp4_zip(), CFG["splits"]["k"])
+    assert s["mp4"] == 2 * s["clips"]
+
+
+def test_mp4_roi_equals_the_npy_roi():
+    """The gray mp4 decodes to exactly the array in roi/<clip_id>.npy of the npy package (for a sample of clips)."""
+    import pandas as pd
+    from preprocessing.export import decode_mp4
+    zn, zm = latest_zip(), latest_mp4_zip()
+    with zipfile.ZipFile(zn) as a, zipfile.ZipFile(zm) as b:
+        ra, rb = a.namelist()[0].split("/")[0], b.namelist()[0].split("/")[0]
+        idx = pd.read_csv(io.BytesIO(b.read(f"{rb}/index.csv")))
+        for r in idx.head(8).itertuples():
+            p = resolve_path(CFG, "exports_dir") / "_test_tmp.mp4"
+            p.write_bytes(b.read(f"{rb}/{r.mp4_mouth_pretrained}"))
+            dec, dec_av = decode_mp4(p, "mouth_pretrained")
+            p.unlink()
+            npy = np.load(io.BytesIO(a.read(f"{ra}/roi/{r.clip_id}.npy")))
+            assert np.array_equal(dec, npy) and np.array_equal(dec_av, npy), r.clip_id
