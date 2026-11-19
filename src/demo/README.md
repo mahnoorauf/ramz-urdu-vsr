@@ -41,6 +41,20 @@ While editing the page, run two terminals instead: the same `uvicorn` command wi
 Needs ffmpeg and ffprobe on PATH (already required by `src/preprocessing/ingest.py`).
 Tests: `python -m pytest -q tests/test_demo_api.py`.
 
+## Home page videos
+
+The Home page has two silent videos in `frontend/public/`, each with a poster image and a text version under the player.
+Both use a cartoon clip, so no real person is on screen.
+
+| File | What it shows |
+|---|---|
+| `ramz-how-to-use.mp4` | A 59 second screen recording of this demo page: add a clip, play it, read it, see the phrase, search the phrase list, and the error for a bad file. It was recorded in demo mode, so the phrase it shows is a sample and the video says so. |
+| `ramz-pipeline-demo.mp4` | A 42 second walk through the steps inside: face, mouth crop, quality checks, phrase. Steps 1 to 4 are the real output of `src/preprocessing/ingest.py` on that clip. Step 5 is an illustration and says so on screen. |
+
+When the trained model is connected, record `ramz-how-to-use.mp4` again so it shows a real result. To swap a video, replace
+the file and its poster (keep the names, or edit `VIDEOS` in `src/pages/Home.tsx`). `.gitignore` blocks `*.mp4` to keep
+face videos out of the repo, with exceptions for these two exact file names. Do not put real recordings of people there.
+
 ## API
 
 | Call | Returns |

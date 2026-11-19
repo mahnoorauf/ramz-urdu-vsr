@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Urdu } from "../components/Urdu";
 import { Viewfinder } from "../components/Viewfinder";
 import { usePageTitle } from "../hooks";
@@ -45,6 +46,122 @@ const STEPS = [
   },
 ];
 
+// The two videos live in public/, so Vite copies them to the build as-is.
+// BASE_URL keeps the paths right wherever the built page is served from.
+const asset = (name: string) => `${import.meta.env.BASE_URL}${name}`;
+
+// Both videos are silent. Each comes with the same story in words, for anyone who cannot or would rather not watch.
+const VIDEOS = [
+  {
+    id: "use",
+    label: "How to use Ramz",
+    src: asset("ramz-how-to-use.mp4"),
+    poster: asset("ramz-how-to-use-poster.jpg"),
+    aria: "Video showing how to use the Ramz demo page: add a clip, read it, and see the phrase",
+    intro:
+      "A 59-second recording of the real demo page. The clip is a cartoon character, so no real person is on screen.",
+    note: (
+      <>
+        <b>What is real here:</b> this is a recording of the actual Ramz page, clicks and all. It is in demo mode, so the
+        phrase it shows is a sample, not read from the lips, and it can differ from the clip. The trained model is not
+        connected yet.
+      </>
+    ),
+    transcript: [
+      "Open Ramz and choose Try the demo.",
+      "Add a clip: upload a file, or record one with your webcam. Use one speaker facing the camera, saying one phrase.",
+      "The clip plays without sound, so you can check it is the right one.",
+      "Press Read this clip.",
+      "Ramz shows the Urdu phrase with Roman Urdu, English and a confidence score. In demo mode the phrase is only a sample, so it can differ from the clip. With the trained model connected, it will come from the lips.",
+      "The Phrases page lists every phrase Ramz knows, with a search box.",
+      "If a file can't be used, Ramz says why and what to do. Your clip is read for this request only, then deleted. Nothing is saved.",
+    ],
+  },
+  {
+    id: "inside",
+    label: "How it works inside",
+    src: asset("ramz-pipeline-demo.mp4"),
+    poster: asset("ramz-pipeline-demo-poster.jpg"),
+    aria: "Video showing the steps Ramz takes inside: find the face, cut out the mouth, check the quality, pick the phrase",
+    intro:
+      "A 42-second walk through the steps, using one example clip. The speaker is a cartoon character, so no real person is on screen.",
+    note: (
+      <>
+        <b>What is real here:</b> steps 1 to 4 are the actual output of the Ramz preprocessing code on this clip. Step 5
+        is an illustration. The trained model is not connected yet, so the video does not show a model reading the lips.
+      </>
+    ),
+    transcript: [
+      "Capture a clip. One speaker faces the camera and says one phrase. Ramz keeps the pictures only, and ignores the sound in the file.",
+      "Find the face. In every frame Ramz finds 478 points on the face. The outer corners of the eyes work like a spirit level, so each picture stays upright and the same size.",
+      "Cut out the mouth. Ramz levels the face with the eye line and cuts a square around the mouth. Only this small 96 by 96 grayscale crop goes on to the model, not the background and not the subtitle.",
+      "Check the quality. The clip is measured against the limits Ramz was set up with: one face, the mouth inside the picture, enough light, sharp enough, and a sensible length. If a clip fails, Ramz keeps a note saying why.",
+      "Pick the phrase. A model scores the phrases in the fixed list and a phrase grammar keeps only valid commands. This last step is an illustration: the trained model is not connected to the demo yet.",
+    ],
+  },
+] as const;
+
+function SeeItWork() {
+  const [index, setIndex] = useState(0);
+  const v = VIDEOS[index];
+  return (
+    <section className="mt-24" aria-labelledby="see-heading">
+      <h2 id="see-heading" className="text-3xl font-semibold">
+        See it work
+      </h2>
+      <p className="mt-3 max-w-[60ch] text-muted">{v.intro}</p>
+
+      <div role="group" aria-label="Choose a video" className="mt-6 flex flex-wrap gap-2">
+        {VIDEOS.map((item, i) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={index === i}
+            onClick={() => setIndex(i)}
+            className={`rounded-full border-2 border-grape px-4 py-2 font-semibold transition-colors motion-reduce:transition-none ${
+              index === i ? "bg-grape text-frame" : "bg-frame/60 text-grape hover:bg-lilac"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-5 rounded-[2rem] bg-linear-to-br from-lilac via-blush to-peach p-3 shadow-lg shadow-grape/10 md:p-5">
+        {/* key remounts the player, so switching videos never keeps the old one playing */}
+        <video
+          key={v.id}
+          controls
+          playsInline
+          preload="metadata"
+          poster={v.poster}
+          aria-label={v.aria}
+          aria-describedby="see-note"
+          className="aspect-video w-full rounded-2xl bg-ink"
+        >
+          <source src={v.src} type="video/mp4" />
+          Your browser can't play this video. The steps are written out below.
+        </video>
+      </div>
+
+      <p id="see-note" className="mt-4 rounded-2xl bg-butter px-6 py-4 md:px-8">
+        {v.note}
+      </p>
+
+      <details key={`${v.id}-text`} className="mt-4 rounded-2xl bg-frame px-6 py-4 ring-1 ring-lilac md:px-8">
+        <summary className="cursor-pointer font-semibold text-grape">Read the video as text</summary>
+        <ol className="mt-4 list-decimal space-y-3 pl-6 marker:font-semibold marker:text-grape">
+          {v.transcript.map((line) => (
+            <li key={line} className="max-w-[70ch]">
+              {line}
+            </li>
+          ))}
+        </ol>
+      </details>
+    </section>
+  );
+}
+
 export function Home() {
   usePageTitle("Ramz: Urdu lip reading");
   return (
@@ -79,6 +196,8 @@ export function Home() {
           <figcaption className="mt-4 text-muted">Ramz means cipher: a sign that carries a hidden meaning.</figcaption>
         </figure>
       </section>
+
+      <SeeItWork />
 
       <section className="mt-24" aria-labelledby="why-heading">
         <h2 id="why-heading" className="text-3xl font-semibold">
