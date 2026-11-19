@@ -1,0 +1,5 @@
+# Face videos must never be committed. Only these helper files are tracked.
+*
+!.gitignore
+!README.md
+!labels.example.csv

@@ -1,0 +1,9 @@
+# Never commit keys, face videos or run outputs.
+.env
+results/
+videos/*
+!videos/.gitignore
+!videos/README.md
+!videos/labels.example.csv
+__pycache__/
+.pytest_cache/
