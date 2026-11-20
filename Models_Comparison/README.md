@@ -41,7 +41,8 @@ python Models_Comparison/compare_models.py --metrics-only                # re-sc
 python -m pytest -q Models_Comparison                                    # tests for the metrics and the reply parser
 ```
 
-Useful options: `--providers claude,gemini`, `--candidates recorded|all`, `--frames 12`, `--gemini-input frames`.
+Useful options: `--providers claude,gemini`, `--candidates recorded|all`, `--frames 12`, `--gemini-input frames`, `--env-file Models_Comparison/.env.gemini` (keys from another file, template: `.env.gemini.example`), `--out <folder>` (keep each run's results apart).
+A model that fails twice in a row (no credits, quota, outage) is skipped for the rest of the run, and its failed calls are reported separately, never counted as wrong answers. Network time-outs are retried once.
 A run can be stopped and started again: finished (model, clip) pairs are not asked twice, so you do not pay twice.
 
 ## What each model receives

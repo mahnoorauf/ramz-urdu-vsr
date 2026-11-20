@@ -30,7 +30,7 @@ class ApiError(RuntimeError):
         self.status = status
 
 
-def post_json(url: str, headers: dict, body: dict, timeout: float = 180, retries: int = 4) -> dict:
+def post_json(url: str, headers: dict, body: dict, timeout: float = 120, retries: int = 4) -> dict:
     """POST JSON. Retries rate limits (429), server errors (5xx) and network drops with growing waits."""
     data = json.dumps(body).encode()
     # A plain Python User-Agent is blocked by some hosts' firewalls (Groq answers "403 error code 1010").
@@ -47,7 +47,7 @@ def post_json(url: str, headers: dict, body: dict, timeout: float = 180, retries
                 continue
             raise ApiError(e.code, text) from None
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            if attempt < retries:
+            if attempt < min(retries, 1):  # a dead connection is retried once only, so one bad provider cannot stall a batch
                 time.sleep(2 ** (attempt + 1))
                 continue
             raise ApiError(0, f"network error: {e}") from None
