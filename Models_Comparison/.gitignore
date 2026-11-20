@@ -7,3 +7,8 @@ videos/*
 !videos/labels.example.csv
 __pycache__/
 .pytest_cache/
+
+# Any copy of the env file may hold real keys; only the two templates are tracked.
+.env.*
+!.env.example
+!.env.gemini.example

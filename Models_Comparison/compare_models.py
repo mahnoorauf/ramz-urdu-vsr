@@ -33,6 +33,7 @@ import providers as P  # noqa: E402
 PRED_FIELDS = ["provider", "model", "file", "speaker", "truth_id", "truth_roman", "pred_id", "pred_roman",
                "confidence", "valid", "latency_s", "in_tokens", "out_tokens", "error", "raw_reply"]
 GEMINI_INLINE_LIMIT_MB = 18.0
+MAX_FAIL_STREAK = 2  # consecutive failed calls before a provider is skipped for the rest of the run
 
 
 # ----------------------------------------------------------------------------- setup helpers
@@ -199,6 +200,7 @@ def run(args, candidates, by_id, clips, out_dir: Path) -> None:
         sys.exit("No model can be called. Set API keys in Models_Comparison/.env (see .env.example) or use --dry-run.")
     print("Models:", ", ".join(f"{c.name} ({c.model})" for c in clients))
 
+    fail_streak: dict[str, int] = {}
     new_file = not pred_path.exists()
     with pred_path.open("a", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=PRED_FIELDS)
@@ -222,6 +224,14 @@ def run(args, candidates, by_id, clips, out_dir: Path) -> None:
                         if silent is None:
                             print(f"   video over {GEMINI_INLINE_LIMIT_MB:g} MB: Gemini gets the frames instead")
                 for c in todo:
+                    if fail_streak.get(c.name, 0) >= MAX_FAIL_STREAK:  # this provider keeps failing (no credits, quota, outage): stop calling it
+                        writer.writerow({**{k: "" for k in PRED_FIELDS}, "provider": c.name, "model": c.model, "file": clip["file"],
+                                         "speaker": clip["speaker"], "truth_id": clip["truth_id"],
+                                         "truth_roman": by_id.get(clip["truth_id"], {}).get("roman", ""), "valid": 0,
+                                         "error": f"skipped: the previous {MAX_FAIL_STREAK} calls to {c.name} failed"})
+                        fh.flush()
+                        print(f"   {c.name:7s} skipped (earlier calls kept failing)")
+                        continue
                     use_video = bool(c.takes_video and silent)
                     prompt = build_prompt(candidates, None if use_video else len(
                         P.subsample(frames, getattr(c, "max_images", None) or len(frames))) or None)
@@ -239,7 +249,9 @@ def run(args, candidates, by_id, clips, out_dir: Path) -> None:
                                    raw_reply=reply.text.replace("\n", " ")[:300])
                         mark = "" if not clip["truth_id"] else ("  OK" if pid == clip["truth_id"] else "  x")
                         print(f"   {c.name:7s} -> {pid or '(no valid answer)'} {by_id[pid]['roman'] if pid else ''}{mark}")
+                        fail_streak[c.name] = 0
                     except Exception as e:  # one failing call must not stop the batch
+                        fail_streak[c.name] = fail_streak.get(c.name, 0) + 1
                         row["error"] = str(e)[:300]
                         print(f"   {c.name:7s} ERROR {str(e)[:120]}")
                     writer.writerow(row)
@@ -372,13 +384,17 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=HERE / "results")
     ap.add_argument("--save-muted", action="store_true", help="also save the muted copy of each clip to videos/muted/ so you can check it")
     ap.add_argument("--dry-run", action="store_true", help="random answers, no network, no videos needed")
+    ap.add_argument("--env-file", type=Path, default=Path(".env"), help="file with the API keys (default Models_Comparison/.env); e.g. Models_Comparison/.env.gemini")
     ap.add_argument("--confirm-upload", action="store_true", help="REQUIRED for real runs: you agree frames of faces are sent to the providers")
     ap.add_argument("--allow-unlabeled", action="store_true", help="also read clips that have no true phrase yet (answers are saved, scoring waits)")
     ap.add_argument("--metrics-only", action="store_true", help="skip the API calls and re-score saved predictions")
     args = ap.parse_args()
     args.providers = [p.strip() for p in args.providers.split(",") if p.strip()]
 
-    load_env(HERE / ".env")
+    env_file = args.env_file if args.env_file.is_absolute() else Path.cwd() / args.env_file
+    if args.env_file != Path(".env") and not env_file.exists():
+        sys.exit(f"Env file not found: {env_file}")
+    load_env(env_file if args.env_file != Path(".env") else HERE / ".env")
     candidates = load_candidates(args.phrases, args.candidates)
     cand = [{"id": c["id"], "roman": c["roman"], "urdu": c["urdu"], "english": c["english"]} for c in candidates]
     by_id = {c["id"]: c for c in cand}
