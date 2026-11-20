@@ -403,3 +403,22 @@ Checked 2026-11-15 from the official pages (auto_avsr README and LICENSE, VGG LR
   - Its snapshot filter rescales frames (96 -> 98 rows), so player screenshots are not a pixel-exact check. The README says so.
 - **Say it:** "The mp4 copies are lossless: decoding them gives back exactly the same pixels as the arrays we trained on."
 
+## D041. One-time, limited exception to hard rule 4: mouth-only clips in the ChatGPT, Claude and Gemini chat apps
+- **Decision (approved by Mahnoor, 2026-11-21):** for the supervisor's requested baseline ("can general AI models lip-read Urdu?"), 30 MOUTH-ONLY clips may be sent, by hand, to the ChatGPT, Claude and Gemini chat apps. This is a one-time, limited exception to hard rule 4. **Everything else in rule 4 stays the same.**
+  - **What may leave this machine:** only the materials of `Models_Comparison/prepare_manual.py`. That is the Stage 5 `mouth` view (112 px, upscaled bicubic to 384 px) of 30 clips, trimmed to the speaker's own lip window, as an 8-frame image (`frames.png`) or a silent 25 fps video (`video.mp4`, checked with ffprobe to have no audio stream). Plus the text prompts (phrase list only).
+  - **Never sent:** audio, face crops, full frames, raw videos, names, speaker or clip IDs. Files are named by neutral codes `C01..C30` and carry no metadata that reveals the clip.
+  - **Where:** only the ChatGPT, Claude and Gemini chat apps, in temporary / incognito chats with model training turned off where the app allows it. No API and no other service. Mahnoor uploads the files herself.
+  - **The clips:** one per phrase P01-P30, QC `pass`, Pixel / other_phone / Pixel pilot (no WhatsApp), labels from `data/metadata/labels.csv`, speakers spread as evenly as possible (Hungarian assignment with convex slot costs, ties by seed 1337: S04 1 clip, the others 2-3).
+- **Why:** the supervisor asked for this baseline. The API route (`compare_models.py`, Rabail's 11-video report) needs paid credits that we do not have. The chat apps are free. Consent covers every speaker (2026-11-15), and a mouth crop shows far less of a person than the full-frame videos that the API route would send.
+- **Design:**
+  - **K30:** pick 1 of the 30 phrases. One fixed shuffled letter list A..AD; the reply example is `<letter>, <confidence>`, so no real letter is suggested.
+  - **K2:** true phrase vs its look-alike partner. Only for the clips whose phrase is in P19/P20, P17/P18, P13/P24, P07/P08 or P14/P18 (9 clips; P18 is asked against P17).
+  - **No-image control:** the K30 list with no image, 5 times per app. It shows each app's favourite guesses.
+  - **Optional `gemini_frames`:** Gemini with `frames.png` instead of the video, because Gemini may sample a video at only about 1 frame per second.
+  - **Scoring:** `score_manual.py` reports accuracy with a 95% Wilson interval, chance, a one-sided binomial p-value, valid reply rate, macro F1, and confidence when right vs wrong.
+- **Kept local (git-ignored `Models_Comparison/manual/`):** every image, video, the answer key and the answers. Only the two scripts, the test and this note are committed.
+- **Alternatives:** the API script (paid; full frames); a locally run open vision model (no upload, but not what the supervisor asked for, and it needs a GPU); no baseline.
+- **Effect on results:** none on Ramz. This is an outside baseline. The chat apps are not deterministic and change over time, so the app's model name and the date are recorded with every answer.
+- **Report impact:** the baseline chapter should say that the chat apps saw mouth-only crops (not full faces), and say which input each app got: 8 frames for ChatGPT / Claude, video for Gemini, and frames for `gemini_frames`.
+- **Say it:** "With the speakers' consent and only for this one test, we showed 30 silent mouth-only clips to the free ChatGPT, Claude and Gemini apps. No faces, no sound, no names."
+

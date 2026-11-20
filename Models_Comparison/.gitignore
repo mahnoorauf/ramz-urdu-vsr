@@ -1,0 +1,16 @@
+# Never commit keys, face videos or run outputs.
+.env
+results/
+# manual chat-app baseline: mouth images, videos, the answer key and the answers (prepare_manual.py)
+manual/
+videos/*
+!videos/.gitignore
+!videos/README.md
+!videos/labels.example.csv
+__pycache__/
+.pytest_cache/
+
+# Any copy of the env file may hold real keys; only the two templates are tracked.
+.env.*
+!.env.example
+!.env.gemini.example
