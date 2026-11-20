@@ -1,0 +1,338 @@
+# Ramz preprocessing pipeline: ALL parameters live here (CLAUDE.md, hard rule 5).
+# Values marked "placeholder" are starting points; set them from the real data distributions and
+# record every change in docs/DECISIONS.md. Paths are relative to the repo root.
+# Each stage hashes only the sections it depends on (see preprocessing.config.config_hash), so changing
+# e.g. qc thresholds never invalidates cached landmarks.
+
+seed: 1337
+
+paths:
+  raw_dir: data/raw/Ramz-videos          # READ-ONLY originals (source type from the filename)
+  raw_extra_dirs:                        # more READ-ONLY raw folders; every file gets the key as source_type
+    pilot: data/raw/pilot                # the 6 original 2026-11-08 pilot clips
+  raw_manifest: data/metadata/raw_manifest.csv   # COMMITTED list of raw files (path, sha256, size, source, session, time)
+  metadata_dir: data/metadata            # committed, human-approved text (phrases.csv, labels.csv, ...)
+  phrases_csv: data/metadata/phrases.csv # single source of truth for phrases
+  manifests_dir: data/manifests          # generated tables (ignored by git)
+  interim_dir: data/interim              # audio/, landmarks/, transcripts/ (ignored)
+  processed_dir: data/processed          # <dataset_version>/views/<view>/<clip_id>.npy (ignored)
+  dataset_dir: data/dataset              # labelled copies S01/P01/S01_P01_T1.mp4 (ignored)
+  reports_dir: reports                   # contact sheets, reports (ignored)
+  failures_csv: data/manifests/failures.csv
+  inventory_parquet: data/interim/inventory.parquet   # Stage 1 per-clip table
+  inventory_csv: data/interim/inventory.csv           # same table as CSV
+  inspection_cache: data/interim/inspection           # Stage 1 per-clip records + thumbnails (faces!)
+  inspection_reports: reports/inspection              # REPORT.md, sheets/ (faces!)
+  face_model: .cache/models/face_landmarker.task      # MediaPipe model file (downloaded once)
+  audio_dir: data/interim/audio                       # Stage 2: <clip_id>.wav (16 kHz mono) + .json + _env.npy (voices!)
+  manifest_audio: data/manifests/manifest_audio.parquet   # Stage 2 table (+ .csv)
+  sessions_reports: reports/sessions                  # Stage 2 REPORT.md + sheets/ (faces!)
+  segments_dir: data/interim/segments                 # Stage 2b: review clips, lip tracks, review page (faces, voices!)
+  transcripts_dir: data/interim/transcripts           # Whisper output per clip and model (local only)
+  segments_table: data/manifests/segments.parquet     # Stage 2b table (+ .csv): frame/time ranges into the originals
+  segments_review_csv: data/manifests/segments_review.csv   # Stage 2b draft labels for review
+  segment_labels: data/metadata/segment_labels.csv    # COMMITTED: Mahnoor's review download, kept exactly as saved
+  segment_decisions: data/metadata/segment_label_decisions.csv   # COMMITTED: that review interpreted per segment (approved/excluded/ask, trims)
+  phrases_lock: data/metadata/phrases_urdu.lock.json  # COMMITTED: hash of the approved official Urdu text (hard rule 15)
+  clips_table: data/manifests/clips.parquet           # every clip for later stages: whole files + segments
+  labels_dir: data/interim/labels                     # Stage 3 pages, thumbnails, review clips (faces, voices!)
+  labels_draft: data/manifests/labels_draft.parquet   # Stage 3 automatic label proposals for the whole files (+ .csv)
+  speakers_csv: data/metadata/speakers.csv            # COMMITTED: speaker ID per clip (+ gender/beard/glasses), saved by Mahnoor
+  label_review_csv: data/metadata/label_review.csv    # COMMITTED: Mahnoor's label review (approve / wrong phrase / exclude)
+  golden_csv: data/metadata/golden_labels.csv         # COMMITTED: Mahnoor's blind labels of the golden set
+  labels_csv: data/metadata/labels.csv                # COMMITTED: final labels of every clip in use
+  legacy_labels: data/metadata/legacy/labels.csv      # the 6 pilot labels confirmed on 2026-11-08
+  label_proposals_frozen: data/metadata/label_proposals_frozen.csv   # COMMITTED: both rules' proposals as they were at the golden set and review
+  labels_report_tracked: docs/STAGE3_LABELS_REPORT.md
+  lexicon_csv: data/metadata/lexicon.csv              # COMMITTED: Urdu word (copied from phrases.csv) -> phonemes (draft until approved)
+  lexicon_lock: data/metadata/lexicon.lock.json       # COMMITTED after Mahnoor approves the phonemes
+  encodings_dir: data/metadata/encodings              # COMMITTED: classes, vocabularies, phrase encodings (content-hashed)
+  ctc_check: data/manifests/ctc_check.csv             # per clip: frames in the lip window vs CTC label length
+  encodings_report_tracked: docs/STAGE3_ENCODINGS_REPORT.md   # COMMITTED copy of reports/labels/ENCODINGS.md
+  landmarks_dir: data/interim/landmarks               # Stage 4: <clip_id>.npz + .json per clip (face geometry!)
+  manifest_landmarks: data/manifests/manifest_landmarks.parquet   # Stage 4 per-clip stats (+ .csv)
+  landmarks_reports: reports/landmarks                # Stage 4 overlays, contact sheet, REPORT.md (faces!)
+  landmarks_report_tracked: docs/STAGE4_LANDMARKS_REPORT.md   # COMMITTED copy of reports/landmarks/REPORT.md (no media in it)
+  manifest_views: data/manifests/manifest_views.parquet   # Stage 5 per-clip trims, jitter, quality (+ .csv)
+  views_reports: reports/views                        # Stage 5 contact sheets, trim plots, REPORT.md (faces!)
+  views_report_tracked: docs/STAGE5_VIEWS_REPORT.md  # COMMITTED copy of reports/views/REPORT.md (no media in it)
+  view_preroll_csv: data/metadata/view_preroll.csv   # COMMITTED: segments Mahnoor approved for a lip-onset pre-roll + the measured frames
+  qc_metrics: data/manifests/qc_metrics.parquet      # Stage 6 per-clip metrics (+ .csv)
+  qc_status: data/manifests/qc.parquet              # Stage 6 pass / warn / fail, written ONLY after approval (qc.approved)
+  qc_reports: reports/qc                            # Stage 6 plots, galleries, PROPOSAL.md (faces!)
+  qc_proposal_tracked: docs/STAGE6_QC_PROPOSAL.md  # COMMITTED copy of reports/qc/PROPOSAL.md (no media in it)
+  splits_dir: data/manifests/splits                 # Stage 7 generated split files (regenerated when the dataset hash changes)
+  splits_frozen_dir: data/metadata/splits           # COMMITTED frozen versions <scheme>_v<n>.csv + .json (never changed silently)
+  splits_reports: reports/splits
+  splits_report_tracked: docs/STAGE7_SPLITS_REPORT.md   # COMMITTED split report (no media)
+  exports_dir: data/exports                         # model-ready export packages (git-ignored: mouth images of real people)
+  whisper_cache: .cache/whisper                       # Whisper model files (downloaded once)
+
+ingest:                                  # Stage 1
+  video_extensions: [".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".3gp"]
+  clip_id_hex_chars: 12                  # clip_id = first N hex chars of the file's sha256
+  source_patterns:                       # first match wins; anything else -> "other" (and logged)
+    pixel: '^PXL_(?P<date>\d{8})_(?P<time>\d{6})(?P<ms>\d{3})?'
+    whatsapp: '^VID-(?P<date>\d{8})-WA\d+'
+    other_phone: '^(?P<date>\d{8})_(?P<time>\d{6})(?:\.|_|$)'
+  inspection_frames: [0.10, 0.30, 0.50, 0.70, 0.90]   # relative positions of the frames looked at per clip
+  thumb_height_px: 360                   # cached inspection thumbnails (sheets only, never training data)
+  max_faces_checked: 3                   # MediaPipe looks for up to this many faces per frame
+  face_detection_confidence: 0.5
+  mouth_crop_width_px: 128               # mouth patch is resized to this width before measuring sharpness
+  vfr:                                   # frame-timing checks from packet timestamps
+    irregular_interval_rel: 0.25         # an interval is irregular if it differs from the median by > 25%
+    max_irregular_fraction: 0.01         # placeholder: is_vfr if more than 1% of intervals are irregular
+    max_fps_rel_diff: 0.01               # placeholder: or if average and nominal fps differ by > 1%
+
+face_model:                              # Stages 1, 4
+  url: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+
+inspection_flags:                        # Stage 1 report only (placeholders; Stage 6 sets the real QC thresholds)
+  dark_below: 60                         # median face brightness (0-255)
+  bright_above: 210
+  overexposed_fraction: 0.05             # share of face pixels >= 250
+  low_sharpness_percentile: 10           # flag the blurriest 10% of clips for a look
+  sheet:
+    clips_per_page: 12
+    columns: 2
+    tile_w: 180
+    tile_h: 320
+    label_h: 40
+
+decode:                                  # Stages 1, 4, 9
+  target_fps: 25                         # matches public pretrained lip-reading models
+  detect_max_side_px: 640                # placeholder: detection runs on a downscaled COPY
+
+audio:                                   # Stage 2 (QC/trim/labelling only, never a model input)
+  sample_rate: 16000
+  window_s: 0.05                         # energy VAD window
+  floor_percentile: 10                   # noise floor = this percentile of window levels
+  speech_db_above_floor: 12              # from ingest.py
+  min_dynamic_range_db: 15               # from ingest.py: below this no speech is claimed
+  bridge_gap_windows: 4                  # from ingest.py: join speech runs separated by <= this many windows
+  min_segment_windows: 3                 # from ingest.py: drop speech runs shorter than this
+  vad: silero                            # silero (neural, local ONNX inside faster-whisper; D017) | energy
+  silero:
+    threshold: 0.5                       # speech probability
+    min_silence_ms: 300                  # a pause shorter than this does not end a region
+    min_speech_ms: 150
+  clip_level: 0.999                      # |sample| >= this (of full scale) counts as clipped
+  envelope_hop_s: 0.01                   # log-energy envelope used to compare takes (WhatsApp vs originals)
+
+audio_flags:                             # Stage 2 report only (placeholders; flags never fail or drop a clip)
+  quiet_lufs_below: -40                  # integrated loudness (ITU-R BS.1770, mono 16 kHz)
+  low_snr_db_below: 15                   # speech level minus noise floor
+  clipping_fraction_above: 0.001
+  min_edge_s: 0.05                       # speech within 0.05 s of the start/end: the phrase may be cut off ...
+  edge_energy_s: 0.10                    # ... but only when the energy VAD also has speech within this of the edge
+                                         # (the wanted 0.5 s closed-mouth lead-in, quality.min_lead_in_s, is reported as a statistic)
+  same_take_corr: 0.90                   # envelope correlation at/above this = probably the same recording
+  sheet:
+    clips_per_page: 24
+    columns: 6
+    tile_w: 150
+    tile_h: 266
+    env_h: 46
+    label_h: 30
+
+sessions:                                # Stages 1-2 (provisional groups; never speaker IDs)
+  session_gap_s: 120                     # placeholder (same as ingest.py); Stage 2 reports the gap distribution
+  gap_candidates_s: [30, 60, 90, 120, 180, 300]   # Stage 2 shows the session count for each
+  script_size: 30                        # phrases on the recording sheet: session sizes are compared with N x this
+
+whisper:                                 # Stages 2b, 3; local only (D018)
+  model: large-v3                        # target model for final labels (~3 GB download, ~3 GB RAM at int8)
+  draft_model: small                     # used where large-v3 does not fit; results marked needs_recheck
+  use: auto                              # auto (by total RAM) | model | draft
+  model_min_ram_gb: 12                   # auto: total RAM below this -> draft_model (Machine 2 has 7.8 GB)
+  device: cpu
+  compute_type: int8
+  cpu_threads: 4
+  language: ur
+  beam_size: 5
+  segment:                               # per-segment transcription (one short phrase)
+    max_new_tokens: 24
+    no_repeat_ngram_size: 2              # stops "word word word ..." loops on short, quiet audio
+
+labels:                                  # Stage 3
+  min_score: 0.75                        # from label_clips.py: flag below this
+  min_margin: 0.10                       # from label_clips.py: flag when best and second best are this close
+  take_prefix: T                         # label_name S01_P01_T1
+  filename_patterns:                     # a filename that matches carries its own label (none of the current names do)
+    - '(?:^|_)S(?P<speaker>\d{2})_P(?P<phrase>\d{2})(?:_T(?P<take>\d+))?'
+  phrase_sets:                           # named sets of phrases a recording may contain (rows of phrases.csv where column == value)
+    sheet30: {column: in_30_phrase_script, value: "1"}   # the 30-phrase recording sheet, P01-P30
+    all_recorded: {column: recorded, value: "1"}
+  session_phrase_sets:                   # which set each session was recorded from: first matching session pattern wins (fnmatch)
+    "*": sheet30                         # every current session used the 30-phrase sheet (D026); add patterns for new recordings
+  lip_pad_s: 0.25                        # a word counts as this speaker's if it lies within this of their lip movement
+  lip_sync_min: 0.6                      # share of transcribed speech time inside lip movement; below = not trusted
+  background_speech_s: 0.5               # Silero speech outside this speaker's lip movement longer than this -> background voice
+  cut_start_s: 0.10                      # lips already moving within this of the first frame -> start may be cut off
+  confidence: {high: 0.75, medium: 0.5}
+  golden_n: 20                           # clips labelled blind by Mahnoor to measure the automatic labels
+  min_speakers_per_phrase: 3             # report phrases recorded by fewer speakers
+  review: {height: 480, crf: 26, audio_kbps: 96}
+
+segments:                                # Stage 2b (long recordings -> one segment per phrase; placeholders)
+  min_pause_s: 0.45                      # a pause at least this long separates two utterances
+  min_utt_s: 0.35                        # shorter utterances are dropped
+  max_utt_s: 4.0                         # longer ones are split at their quietest point
+  quiet_snr_db: 15                       # below this SNR, lip movement leads the segmentation
+  word_min_prob: 0.3                     # Whisper words below this probability are ignored
+  lips:
+    fps: 25
+    width: 480                           # lip tracking runs on a downscaled copy
+    open_rel: 0.25                       # moving = opening > closed + this x (open - closed)
+    min_run_s: 0.2
+    bridge_s: 0.3
+    smooth: 3
+  match:
+    script_column: in_30_phrase_script   # phrases.csv column marking the recording sheet (its row order = sheet order)
+    min_text_score: 0.55                 # similarity counted as a confident text match
+    min_confident: 5                     # confident matches needed to test the sheet order
+    skip_penalty: 0.15                   # alignment cost of a missing phrase or an extra utterance
+  confidence: {high: 0.75, medium: 0.5}
+  review: {height: 480, crf: 26, audio_kbps: 96}
+  sheet: {rows_per_page: 10, thumb_h: 120}
+
+landmarks:                               # Stage 4
+  max_gap_frames: 5                      # gaps up to this many frames are interpolated (marked); longer ones stay missing
+  num_faces: 2                           # pass 1 looks for up to 2 faces: the largest (or the one nearest the tracked face) is kept
+  min_detection_confidence: 0.5
+  min_tracking_confidence: 0.5
+  output_blendshapes: true
+  output_head_pose: true
+  keyframe_interval: 5                   # pass 1 (face search on the downscaled frame) every N frames; tracked in between
+  crop_scale: 1.8                        # pass 2 crop = this x the face box (square), cut from the FULL-resolution frame
+  crop_px: 384                           # the crop is resized to this before the landmarker
+  jump_max_iod: 0.35                     # a one-frame jump of the mean landmark larger than this x inter-ocular distance is rejected
+  overlay: {frames: 4, height: 360, mouth_px: 180}
+
+landmarks_report:                        # Stage 4 report only (NOT in the landmarks cache hash: changing it never re-runs clips)
+  sheet_clips: 16                        # contact sheet: hard cases (WhatsApp, 11-10 room, pilot, beards, readers) + most flagged
+  rows_per_page: 4
+  row_height: 560                        # px per clip row on the contact sheet
+  flags:                                 # Stage 4 flags for Stage 6 QC: a flag NEVER fails or drops a clip (set from data, see REPORT.md)
+    pitch_down_deg: 20                   # absolute pitch p90 above this = head tipped down (positive = down). Pitch is relative to the CAMERA
+    pitch_down_rel_deg: 8                # pitch p90 above the SPEAKER'S OWN median (removes camera height); > p99 of the 2026-11 data
+    eye_down_rel: 0.12                   # median eyeLookDown above the speaker's own median (reading from a sheet); top ~2.5%
+    min_aperture_range: 0.05             # lip-opening range (p90-p10 of inner gap / mouth width) below this = lips barely move
+
+alignment:                               # Stage 5: canonical face template for OUR views (mouth, face, landmarks)
+  # Template coordinates: origin between the outer eye corners, x towards the image right, unit = outer eye-corner
+  # distance (IOD). Point positions = medians of 11,574 frames of the 2026-11 data (made left/right symmetric), then
+  # FROZEN here so adding data never moves existing crops (D030).
+  template:                              # MediaPipe mesh index: [x, y]
+    33: [-0.5, 0.0]                      # right eye outer corner (image left)
+    133: [-0.19, 0.006]                  # right eye inner corner
+    362: [0.19, 0.006]                   # left eye inner corner
+    263: [0.5, 0.0]                      # left eye outer corner
+    6: [0.0, 0.023]                      # nose root
+    1: [0.0, 0.38]                       # nose tip
+  mouth_crop: {center: [0.0, 0.78], side: 1.2}   # lips p99 extent (0.34 x, 0.31 y) + mouth-centre spread (y 0.64-0.83) + chin p99 (y 1.38)
+  face_crop: {center: [0.0, 0.38], side: 2.2}    # face oval p1-p99: x -0.82..0.88, y -0.64..1.38
+
+smoothing:                               # Stage 5: smoothing of the per-frame similarity transform (our views)
+  method: savgol                         # savgol | one_euro | none: chosen by measurement (D031): zero lag, offline
+  savgol_window: 11                      # 11 removes only frame-to-frame noise (residual lag-1 autocorr 0.02); 15 removes real motion
+  savgol_poly: 2
+  one_euro: {min_cutoff: 1.0, beta: 0.05, d_cutoff: 1.0}
+
+views:                                   # Stage 5; adding a view = config change + re-run of Stage 5 only
+  dataset_version: v1                    # data/processed/<dataset_version>/views/<view>/<clip_id>.npy
+  mouth: {size: 112}                     # RGB uint8, our template (training random-crops 96 / 88)
+  face: {size: 224}                      # RGB uint8, our template
+  mouth_pretrained:                      # auto-AVSR (Ma et al. 2023) mouth crop, replicated from its code (D030)
+    size: 96                             # RGB uint8 stored; gray + normalised at load
+    align: fan68                         # fan68 (our 478 points mapped to their 68-point layout) | blazeface4 (their MediaPipe path)
+    antialias: true                      # true: area-average shrink before the warp (ours); false: their exact steps (warp to 256, slice)
+    reference: .cache/models/auto_avsr/retinaface/20words_mean_face.npy   # Apache 2.0, from github.com/mpc001/auto_avsr
+    reference_sha256: dbf68b2044171e1160716df7c53e8bbfaa0ee8c61fb41171d04cb6092bb81422
+    reference_url: https://raw.githubusercontent.com/mpc001/auto_avsr/main/preparation/detectors/retinaface/20words_mean_face.npy
+    reference_size: 256                  # their STD_SIZE: the mean face lives in a 256 x 256 frame
+    window_margin: 12                    # landmarks averaged over +/- window_margin // 2 frames
+    stable_points: [28, 33, 36, 39, 42, 45, 48, 54]   # 68-point ids used for the similarity transform (RetinaFace path)
+    mouth_points: [48, 68]               # crop centre = mean of 68-point ids 48..67
+    cut_threshold: 5                     # their cut_patch refuses a centre more than half-size + this from the frame centre
+    blazeface_min_confidence: 0.5
+    load: {crop: 88, gray: true, mean: 0.421, std: 0.165}   # their test transform (train: random crop 88 + time mask)
+  landmarks: {}                          # [T, F] float32: lip contour, apertures, mouth width, mouth blendshapes, head pose
+  occlusion: {robust_z: 6.0, min_change_iod: 0.12}   # lip shape jump: robust z AND > this x IOD per point per frame (fast
+                                                     # speech reaches 0.07, D032); a guard for demo videos
+
+trim:                                    # Stage 5: the speaker's own lip-movement window (never the prompter's speech)
+  pad_s: 0.25
+  cluster_gap_s: 0.6                     # lip episodes closer than this belong to one utterance
+  audio_uninformative_frac: 0.8          # speech in more than this share of the clip (noisy room) -> lips decide alone
+  check_edge_s: 0.08                     # report: lips already moving within this of the clip start/end = recording cut mid-movement
+  check_dropped_activity: 0.25           # report: a left-out lip cluster overlapping speech with >= this share of the kept one's movement
+  preroll_max_frames: 5                  # approved segments only (paths.view_preroll_csv): the view may start up to this many frames
+                                         # before the segment start when the speaker's own lip onset begins earlier (IDs unchanged)
+
+quality:                                 # Stages 1, 5, 6, 9 (thresholds are placeholders until Stage 6 approval)
+  duration_s: [0.5, 10.0]                # keep equal to ingest.CONFIG["duration"] until Stage 9 (test checks it)
+  min_mouth_px: 40
+  max_yaw_deg: 30
+  min_lead_in_s: 0.5
+
+qc:                                      # Stage 6: flag, never delete. NOTHING is applied while approved is false.
+  approved: true                         # Mahnoor approved the thresholds as proposed (D034): 178 pass / 10 warn / 0 fail
+  approved_by: Mahnoor
+  approved_on: "2026-11-16"
+  gallery_n: 24                          # worst clips shown per metric
+  warn_penalty: 0.25                     # quality_score = 1 - 0.25 per warn reason (min 0.25); fail -> 0
+  thresholds:                            # APPROVED 2026-11-16 (reasons in reports/qc/PROPOSAL.md); metric: {warn_below/above, fail_below/above}
+    face_found: {fail_below: 0.9}                       # landmarks in < 90% of frames: the crop cannot follow the mouth
+    longest_gap: {warn_above: 5}                        # = landmarks.max_gap_frames: a gap that was not interpolated
+    effective_mouth_px: {warn_below: 53, fail_below: 25}   # < 53: the 112 px mouth crop is upsampled; < 25: lip detail gone
+    yaw_abs_max: {warn_above: 20, fail_above: 30}       # 30 = quality.max_yaw_deg (side view)
+    yaw_rel_p90: {warn_above: 10}                       # turned away from the speaker's own usual pose
+    pitch_down_rel_p90: {warn_above: 15}                # clearly looking down vs the speaker's own pose (mouth foreshortened)
+    lip_motion_score: {warn_below: 0.65}                # lips move much less than other speakers on this phrase; NEVER fail
+    sharpness_rel: {warn_below: 0.75, fail_below: 0.5}  # blurrier than this speaker's own clips (per-speaker: D011, D016)
+    occluded_frac: {warn_above: 0.0, fail_above: 0.2}   # lip-contour jumps inside the trim
+    trim_rel: {warn_below: 0.6, warn_above: 1.8}        # trim much shorter / longer than the same phrase's median
+    brightness: {warn_below: 40, warn_above: 220}
+    exposure_clip_frac: {warn_above: 0.05}
+
+export:                                  # `ramz export` (D039): package for training (no faces, no audio, no raw video)
+  name: ramz_export
+  version: v1
+  splits_version: 1                      # the frozen split files to include (data/metadata/splits/*_v<n>)
+  roi_view: mouth_pretrained             # auto-AVSR-aligned mouth crop, 96 x 96, stored RGB in Stage 5
+  gray_weights: [0.2989, 0.587, 0.114]   # torchvision rgb_to_grayscale = auto-AVSR's Grayscale() (R, G, B)
+
+splits:                                  # Stage 7 (D036-D038)
+  min_train_reps: 3                      # reported per fold; P10 (2 clips) and P27 (3 clips) cannot reach it
+  whatsapp_in_eval: false                # WhatsApp clips train, but are never scored in validation or test
+  qc_fail_in_train: false                # QC `fail` clips stay out of training (none today)
+  k: 5
+  seed: 1337
+  search_restarts: 200                   # balanced seeded search (move / swap local search), D036
+  sgkf_states: 1000                      # StratifiedGroupKFold baseline: best of this many seeded random states
+  min_val_clips: 10                      # a validation speaker needs at least this many SCORED clips
+  cost:                                  # DATA FACTS ONLY, never model results (Mahnoor, D036)
+    clip_balance: 1.0                    # std / mean of clips per fold
+    women_per_fold: 0.5                  # per woman above 1 in a fold
+    warn_spread: 0.05                    # std of QC warns per fold
+    phrase_coverage: 0.01                # per phrase missing from the least-covered test fold
+    train_shortfall: 0.05                # per training clip missing below min_train_reps, summed over folds and phrases
+    zero_train: 1.0                      # per (fold, phrase) with NO training clip
+  debug: {speakers: 2, phrases: 5}
+
+encodings:                               # Stage 3 step 6 (ids are never renumbered; new tokens are appended)
+  class_set: sheet30                     # phrases that get a classifier class id (phrases.csv order)
+  vocab_set: all_recorded                # phrases whose characters / words / phonemes form the vocabularies
+  word_separator: "|"
+  phoneme_word_separator: true           # put the word separator between words in phoneme sequences too
+  strip_diacritics: true                 # drop combining marks (the official text has none today)
+  phoneme_approval_set: sheet30          # --approve-phonemes approves the words of these phrases; others stay provisional
+
+ctc:                                     # Stage 3 feasibility check
+  downsample_factor: 1                   # set to the real model stride later
+  check_factors: [1, 2, 4]               # the check also reports what would fail at these strides
+
+runtime:
+  workers: 1

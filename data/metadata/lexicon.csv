@@ -1,0 +1,54 @@
+roman,urdu,phonemes,status,note
+aahista,آہستہ,aa h i s t aa,approved,dental t; h after the long vowel may be only breathiness
+aao,آؤ,aa o,approved,two vowels; some speakers insert a glide (aa w o)
+abhi,ابھی,a bh ii,provisional,breathy bh
+andar,اندر,a n d a r,approved,
+bahar,باہر,b aa h a r,approved,middle h: full h or only breathiness on the vowels
+baith,بیٹھ,b E Th,provisional,ai = long ae (E); retroflex ASPIRATED Th
+baitho,بیٹھو,b E Th o,approved,ai = long ae (E); retroflex ASPIRATED Th
+band,بند,b a n d,approved,
+barah,براہ,b a r aa h,provisional,"final h often silent or only breathiness; barah karam may be pronounced with the izafat vowel (barah-e karam), not drafted; PROVISIONAL until P31/P32/P36 are recorded and listened to"
+bayen,بائیں,b aa e~,approved,NASALISED final vowel (e~); some speakers insert y (b aa y e~)
+bolo,بولو,b o l o,approved,
+botal,بوتل,b o t a l,provisional,dental t
+chalao,چلاؤ,c a l aa o,approved,
+darwaza,دروازہ,d a r w aa z aa,approved,
+dayen,دائیں,d aa e~,approved,NASALISED final vowel (e~); some speakers insert y (d aa y e~)
+dekho,دیکھو,d e kh o,approved,
+do,دو,d o,provisional,
+dobara,دوبارہ,d o b aa r aa,approved,
+intezar,انتظار,i n t i z aa r,provisional,short vowels are not written: i / e in the first two syllables is a guess
+ja,جا,j aa,provisional,
+jalao,جلاؤ,j a l aa o,approved,
+jaldi,جلدی,j a l d ii,approved,
+jao,جاؤ,j aa o,approved,
+kar,کر,k a r,provisional,
+karam,کرم,k a r a m,provisional,PROVISIONAL until P31/P32/P36 are recorded and listened to (barah-e karam?)
+karo,کرو,k a r o,approved,
+ke,کے,k e,provisional,
+khirki,کھڑکی,kh i R k ii,approved,"middle consonant: retroflex flap R (as written), not a plain r"
+khol,کھول,kh o l,provisional,
+kholo,کھولو,kh o l o,approved,
+ki,کی,k ii,provisional,
+kitab,کتاب,k i t aa b,approved,
+lao,لاؤ,l aa o,approved,
+light,لائٹ,l aa i T,approved,"English loanword: the t is RETROFLEX (T), the vowel a diphthong written aa + i; check both"
+madad,مدد,m a d a d,approved,
+mez,میز,m e z,provisional,
+mujhe,مجھے,m u jh e,approved,jh = BREATHY-VOICED (aspirated) j: the aspiration contrast tagged in phrases.csv
+muro,مڑو,m u R o,approved,retroflex flap R
+neeche,نیچے,n ii c e,approved,
+ooper,اوپر,uu p a r,approved,
+pani,پانی,p aa n ii,approved,
+pankha,پنکھا,p a N kh aa,approved,n before kh: pronounced as velar N (ng); aspirated kh
+par,پر,p a r,provisional,
+pehle,پہلے,p E h l e,provisional,e before h is pronounced as long ae (E); the h may be only breathiness
+phone,فون,f o n,approved,"English loanword: f, not aspirated ph"
+rakh,رکھ,r a kh,provisional,
+rakho,رکھو,r a kh o,approved,
+ruko,رکو,r u k o,approved,
+suno,سنو,s u n o,approved,
+wahan,وہاں,w a h aa~,approved,final vowel NASALISED (aa~); the h is often breathy or dropped in fast speech
+woh,وہ,w o,provisional,final h is silent; the vowel may be o or O
+yahan,یہاں,y a h aa~,approved,final vowel NASALISED (aa~); the h is often breathy or dropped in fast speech
+zara,ذرا,z a r aa,approved,

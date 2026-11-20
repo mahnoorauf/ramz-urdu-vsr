@@ -220,21 +220,48 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Ramz: never commit data or model weights
+# Privacy: videos, frames, crops, contact sheets and audio identify real people.
 data/raw/*
 data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+data/interim/
+data/dataset/
+data/manifests/
+data/exports/
+reports/
+.cache/
 *.mp4
+# The only exceptions: the two cartoon-clip videos on the Home page (no real person on screen)
+!src/demo/frontend/public/ramz-pipeline-demo.mp4
+!src/demo/frontend/public/ramz-how-to-use.mp4
 *.avi
 *.mov
 *.mkv
+*.m4v
+*.webm
+*.3gp
 *.wav
+*.m4a
+*.mp3
+*.flac
 *.npy
 *.npz
+*.parquet
 *.pt
 *.pth
 *.ckpt
-*.safetensors 
+*.safetensors
+*.task
+# images (contact sheets, frames, crops); add an explicit !exception for a deliberate, face-free asset
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+*.tif
+*.tiff
 # Ramz demo front end: dependencies are installed with npm; dist/ is already ignored above
 src/demo/frontend/node_modules/
 *.tsbuildinfo

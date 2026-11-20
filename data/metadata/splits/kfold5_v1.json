@@ -1,0 +1,159 @@
+{
+  "dataset_hash": "993ce7f490083140",
+  "seed": 1337,
+  "method": "balanced seeded search",
+  "cost": 0.7215,
+  "folds": {
+    "S01": 0,
+    "S02": 1,
+    "S03": 2,
+    "S04": 1,
+    "S05": 3,
+    "S06": 0,
+    "S07": 2,
+    "S08": 4,
+    "S09": 1,
+    "S10": 4,
+    "S11": 2,
+    "S12": 3,
+    "S13": 4
+  },
+  "validation": {
+    "0": "S13",
+    "1": "S05",
+    "2": "S12",
+    "3": "S03",
+    "4": "S07"
+  },
+  "loso_validation": {
+    "S01": "S13",
+    "S02": "S01",
+    "S03": "S05",
+    "S04": "S12",
+    "S05": "S07",
+    "S06": "S09",
+    "S07": "S08",
+    "S08": "S06",
+    "S09": "S11",
+    "S10": "S03",
+    "S11": "S12",
+    "S12": "S05",
+    "S13": "S02"
+  },
+  "withheld": [
+    "P02",
+    "P04",
+    "P30"
+  ],
+  "baseline": {
+    "method": "StratifiedGroupKFold (scikit-learn)",
+    "best_random_state": 1340,
+    "cost": 0.913,
+    "folds": {
+      "S01": 0,
+      "S02": 1,
+      "S03": 2,
+      "S04": 1,
+      "S05": 2,
+      "S06": 0,
+      "S07": 1,
+      "S08": 3,
+      "S09": 4,
+      "S10": 3,
+      "S11": 0,
+      "S12": 4,
+      "S13": 3
+    }
+  },
+  "stats": {
+    "clips": [
+      44,
+      33,
+      43,
+      35,
+      33
+    ],
+    "women": [
+      1,
+      1,
+      0,
+      0,
+      1
+    ],
+    "warns": [
+      1,
+      2,
+      3,
+      2,
+      2
+    ],
+    "coverage": [
+      30,
+      24,
+      25,
+      24,
+      25
+    ],
+    "shortfall": 10,
+    "zero_train": 0
+  },
+  "baseline_stats": {
+    "clips": [
+      57,
+      32,
+      33,
+      33,
+      33
+    ],
+    "women": [
+      1,
+      1,
+      0,
+      1,
+      0
+    ],
+    "warns": [
+      1,
+      4,
+      2,
+      2,
+      1
+    ],
+    "coverage": [
+      30,
+      25,
+      25,
+      25,
+      25
+    ],
+    "shortfall": 11,
+    "zero_train": 0
+  },
+  "created": "2026-11-15T20:14:50+00:00",
+  "config_splits": {
+    "min_train_reps": 3,
+    "whatsapp_in_eval": false,
+    "qc_fail_in_train": false,
+    "k": 5,
+    "seed": 1337,
+    "search_restarts": 200,
+    "sgkf_states": 1000,
+    "min_val_clips": 10,
+    "cost": {
+      "clip_balance": 1.0,
+      "women_per_fold": 0.5,
+      "warn_spread": 0.05,
+      "phrase_coverage": 0.01,
+      "train_shortfall": 0.05,
+      "zero_train": 1.0
+    },
+    "debug": {
+      "speakers": 2,
+      "phrases": 5
+    }
+  },
+  "scheme": "kfold5",
+  "version": 1,
+  "approved_by": "Mahnoor",
+  "frozen_on": "2026-11-15"
+}

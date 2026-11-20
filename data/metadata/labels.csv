@@ -1,7 +1,189 @@
-file,speaker,phrase_id,take
-PXL_20261106_132131629.TS.mp4,S01,P28,1
-PXL_20261106_132137491.TS.mp4,S01,P29,1
-PXL_20261106_132143019.TS.mp4,S01,P30,1
-PXL_20261106_132659590.TS.mp4,S02,P28,1
-PXL_20261106_132705026.TS.mp4,S02,P29,1
-PXL_20261106_132710484.TS.mp4,S02,P30,1
+clip_id,parent_clip_id,speaker_id,phrase_id,take,label_source,confidence,approved_by,excluded,exclude_reason,needs_large_v3_check
+59163d4f0890,,S03,P04,1,whisper,1.0,Mahnoor,0,,1
+8a63a7078d73,,S03,P06,1,whisper,0.967,Mahnoor,0,,1
+5799d1f213ca,,S03,P08,1,whisper,0.93,Mahnoor,0,,1
+c7721d032b25,,S03,P12,1,whisper,0.738,Mahnoor,0,,1
+3f142e6b28b7,,S03,P13,1,whisper,0.677,Mahnoor,0,,1
+aa54092266df,,S03,P15,1,whisper,1.0,Mahnoor,0,,1
+c9918c2d4684,,S03,P16,1,manual,0.694,Mahnoor (blind golden set),0,,0
+06f0fe3c3840,,S03,P17,1,whisper,0.887,Mahnoor,0,,1
+0f906fec0774,,S03,P18,1,whisper,0.835,Mahnoor,0,,1
+ab56674e3823,,S03,P19,1,whisper,0.753,Mahnoor,0,,1
+a18f424b3ba9,,S03,P20,1,manual,0.518,Mahnoor (blind golden set),0,,0
+da7896f32012,,S03,P22,1,whisper,1.0,Mahnoor,0,,1
+a8be34009801,,S03,P23,1,whisper,0.922,Mahnoor,0,,1
+dd1362bceadb,,S03,P28,1,whisper,1.0,Mahnoor,0,,1
+0a5d3bc05ce8,,S04,P08,1,manual,0.93,Mahnoor (blind golden set),0,,0
+ad75370023ee,,S05,P01,1,whisper,1.0,Mahnoor,0,,1
+8b4e0d9f481a,,S05,P02,1,whisper,1.0,Mahnoor,0,,1
+c0996ed1da41,,S05,P03,1,whisper,0.912,Mahnoor,0,,1
+7a3a80a88ac4,,S05,P05,1,whisper,0.959,Mahnoor,0,,1
+00d87d62332a,,S05,P07,1,manual,0.457,Mahnoor (blind golden set),0,,0
+4aaf766eab4a,,S05,P08,1,whisper,0.93,Mahnoor,0,,1
+b3ee2005b5fe,,S05,P11,1,whisper,1.0,Mahnoor,0,,1
+b2388be9f6d4,,S05,P12,1,whisper,0.936,Mahnoor,0,,1
+1701dcd34752,,S05,P14,1,whisper,0.946,Mahnoor,0,,1
+5a6afaeceaf1,,S05,P16,1,whisper,0.883,Mahnoor,0,,1
+09cefa82008d,,S05,P18,1,manual,0.546,Mahnoor (blind golden set),0,,0
+386b627065e8,,S05,P19,1,whisper,0.625,Mahnoor,0,,1
+2e3b57f6083c,,S05,P20,1,whisper,0.575,Mahnoor,0,,1
+d39e324f96fc,,S05,P23,1,whisper,0.922,Mahnoor,0,,1
+7a0a1b76e864,,S05,P24,1,whisper,0.767,Mahnoor,0,,1
+149d16198508,,S05,P25,1,whisper,0.767,Mahnoor,0,,1
+9915781f2ec0,,S05,P28,1,whisper,1.0,Mahnoor,0,,1
+fa48d5cb1d38,,S05,P29,1,whisper,1.0,Mahnoor,0,,1
+0792baf6f097,,S05,P30,1,whisper,1.0,Mahnoor,0,,1
+cb16cc7f3f3b,,S06,P04,1,whisper,0.93,Mahnoor,0,,1
+da03083d5747,,S06,P05,1,whisper,0.959,Mahnoor,0,,1
+ed492a5ae1af,,S06,P16,1,whisper,0.457,Mahnoor,0,,1
+5b9688a37cdf,,S06,P12,1,manual,0.936,Mahnoor (blind golden set),0,,0
+26145947e596,,S06,P13,1,whisper,0.591,Mahnoor,0,,1
+5d0217a405f4,,S06,P16,2,whisper,0.946,Mahnoor,0,,1
+ce9e1834474b,,S06,P17,1,whisper,0.546,Mahnoor,0,,1
+9b85917b9c72,,S06,P19,1,whisper,0.35,Mahnoor,0,,1
+1d39653f6c80,,S06,P20,1,manual,0.35,Mahnoor,0,,0
+4ab65a374852,,S06,P21,1,whisper,1.0,Mahnoor,0,,1
+ab7120118a42,,S06,P24,1,manual,0.767,Mahnoor (blind golden set),0,,0
+98ba02284b27,,S06,P28,1,whisper,1.0,Mahnoor,0,,1
+5d7eebbb1b6d,,S06,P29,1,whisper,1.0,Mahnoor,0,,1
+668f40e5263b,,S06,P30,1,whisper,1.0,Mahnoor,0,,1
+e7b1f3ae40d0,,S07,P01,1,whisper,0.532,Mahnoor,0,,1
+7eaebf569a76,,S07,P02,1,whisper,0.673,Mahnoor,0,,1
+e679f0595e68,,S07,P03,1,manual,0.912,Mahnoor (blind golden set),0,,0
+89858e4eee84,,S07,P04,1,whisper,0.676,Mahnoor,0,,1
+03b6d21cfd0a,,S07,P05,1,whisper,0.542,Mahnoor,0,,1
+704a90695d6d,,S07,P06,1,whisper,1.0,Mahnoor,0,,1
+7ee742e656da,,S07,P09,1,whisper,0.946,Mahnoor,0,,1
+181e520b672b,,S07,P12,1,whisper,0.936,Mahnoor,0,,1
+0432ad6d0b38,,S07,P13,1,whisper,1.0,Mahnoor,0,,1
+42326760d46e,,S07,P14,1,whisper,0.912,Mahnoor,0,,1
+7080c1f6d0dc,,S07,P18,1,whisper,0.887,Mahnoor,0,,1
+f9ca06d0d093,,S07,P19,1,whisper,0.671,Mahnoor,0,,1
+03d6ffccff5a,,S07,P23,1,manual,0.764,Mahnoor (blind golden set),0,,0
+64f30ae25401,,S07,P25,1,whisper,1.0,Mahnoor,0,,1
+2e89ccf796b4,,S07,P26,1,manual,0.329,Mahnoor,0,,0
+9453282ad759,,S07,P28,1,whisper,1.0,Mahnoor,0,,1
+7493bc778f94,,S08,P03,1,whisper,0.912,Mahnoor,0,,1
+44112929c0aa,,S08,P06,1,whisper,0.675,Mahnoor,0,,1
+04d2ea946d65,,S08,P07,1,whisper,0.575,Mahnoor,0,,1
+8fa31b6762ae,,S08,P08,1,whisper,0.62,Mahnoor,0,,1
+07c474fc4908,,S08,P09,1,whisper,0.767,Mahnoor,0,,1
+733a153866b6,,S08,P11,1,whisper,1.0,Mahnoor,0,,1
+dce98f9d6929,,S08,P13,1,manual,0.677,Mahnoor (blind golden set),0,,0
+2eb16b66c814,,S08,P15,1,whisper,1.0,Mahnoor,0,,1
+c4d75e18ad52,,S08,P16,1,whisper,0.883,Mahnoor,0,,1
+7590f3e60ab3,,S08,P17,1,manual,0.592,Mahnoor (blind golden set),0,,0
+d2d9468a35b9,,S08,P19,1,manual,0.292,Mahnoor,0,,0
+737863d123ea,,S08,P22,1,manual,1.0,Mahnoor,0,,0
+36c9a50021fe,,S08,P23,1,whisper,1.0,Mahnoor,0,,1
+73220aa05fb2,,S08,P28,1,whisper,1.0,Mahnoor,0,,1
+d8e492e49602,,S09,P02,1,whisper,1.0,Mahnoor,0,,1
+b1152d5497ba,,S09,P03,1,whisper,0.912,Mahnoor,0,,1
+742e6fe87c4d,,S09,P04,1,whisper,0.93,Mahnoor,0,,1
+2226fdd7104f,,S09,P06,1,whisper,0.967,Mahnoor,0,,1
+4e6f12cb987a,,S09,P09,1,whisper,0.9,Mahnoor,0,,1
+c809970310f9,,S09,P11,1,whisper,1.0,Mahnoor,0,,1
+2a6643693a5f,,S09,P12,1,whisper,0.695,Mahnoor,0,,1
+d87fc1c95d9a,,S09,P14,1,manual,1.0,Mahnoor (blind golden set),0,,0
+52dced0a102b,,S09,P16,1,whisper,0.883,Mahnoor,0,,1
+49b72d6fcd2f,,S09,P19,1,manual,0.219,Mahnoor,0,,0
+967b1738695a,,S09,P25,1,whisper,0.437,Mahnoor,0,,1
+5df0920df620,,S09,P22,1,whisper,1.0,Mahnoor,0,,1
+7f530783526c,,S09,P23,1,whisper,0.605,Mahnoor,0,,1
+afa81bf5a96e,,S09,P25,2,whisper,1.0,Mahnoor,0,,1
+486aefb9e550,,S09,P26,1,whisper,1.0,Mahnoor,0,,1
+2a67baeea1e5,,S09,P29,1,whisper,1.0,Mahnoor,0,,1
+c5053b4d7d67,,S09,P30,1,whisper,1.0,Mahnoor,0,,1
+727949b63cfb,,S10,P24,1,whisper,0.817,Mahnoor,0,,1
+f950c631de60,,S10,P25,1,manual,0.909,Mahnoor (blind golden set),0,,0
+05fff2530075,,S10,P30,1,manual,1.0,Mahnoor (blind golden set),0,,0
+98444dbaa4d5,,S11,P01,1,whisper,0.532,Mahnoor,0,,1
+c506ab5bcbe9,,S11,P04,1,whisper,0.444,Mahnoor,0,,1
+f976c07cdb8e,,S11,P07,1,whisper,0.433,Mahnoor,0,,1
+dcd562ef1cbf,,S11,P08,1,whisper,0.4,Mahnoor,0,,1
+f9e2254a1a8b,,S11,P09,1,manual,0.838,Mahnoor (blind golden set),0,,0
+7622f06e1219,,S11,P13,1,whisper,0.677,Mahnoor,0,,1
+a607bb2282cc,,S11,P14,1,whisper,0.883,Mahnoor,0,,1
+edc25343f7c8,,S11,P15,1,whisper,1.0,Mahnoor,0,,1
+aef09563c72a,,S11,P17,1,manual,0.612,Mahnoor,0,,0
+eacfc9e20302,,S11,P18,1,whisper,0.592,Mahnoor,0,,1
+3f88a12a12df,,S11,P25,1,whisper,0.657,Mahnoor,0,,1
+47942d12edb0,,S11,P29,1,manual,0.591,Mahnoor (blind golden set),0,,0
+0c846e1c01d9,,S11,P30,1,whisper,1.0,Mahnoor,0,,1
+cdc442a54a6e,,S12,P01,1,whisper,0.967,Mahnoor,0,,1
+16629cc74b6f,,S12,P02,1,whisper,1.0,Mahnoor,0,,1
+d079e543bfe4,,S12,P03,1,whisper,0.706,Mahnoor,0,,1
+d65a390b5616,,S12,P05,1,whisper,1.0,Mahnoor,0,,1
+f01aeb56fdbf,,S12,P10,1,whisper,0.61,Mahnoor,0,,1
+038048b41c28,,S12,P11,1,manual,0.32,Mahnoor,0,,0
+54f0d2a139a9,,S12,P12,1,whisper,0.35,Mahnoor,0,,1
+27956620c193,,S12,P15,1,whisper,1.0,Mahnoor,0,,1
+cf71ef79d768,,S12,P16,1,manual,0.883,Mahnoor (blind golden set),0,,0
+3baa29c9b772,,S12,P17,1,manual,0.835,Mahnoor (blind golden set),0,,0
+fd1f68c3f77c,,S12,P18,1,manual,0.612,Mahnoor,0,,0
+03a9f555572f,,S12,P20,1,whisper,0.375,Mahnoor,0,,1
+07a1d5799930,,S12,P21,1,whisper,1.0,Mahnoor,0,,1
+2d334b0bae2c,,S12,P24,1,whisper,1.0,Mahnoor,0,,1
+4cf17fab5ebe,,S12,P26,1,whisper,0.544,Mahnoor,0,,1
+81e9b315a3de,,S12,P29,1,whisper,0.883,Mahnoor,0,,1
+9ee73a26b550,,S13,P03,1,whisper,0.912,Mahnoor,0,,1
+5659716a763e,,S13,P04,1,whisper,0.789,Mahnoor,0,,1
+7a6066ae603d,,S13,P08,1,whisper,0.9,Mahnoor,0,,1
+09221d24fc92,,S13,P11,1,whisper,0.648,Mahnoor,0,,1
+3b95dd9c96a7,,S13,P12,1,manual,0.255,Mahnoor,0,,0
+ccc7748a063d,,S13,P14,1,whisper,0.467,Mahnoor,0,,1
+bff636760aec,,S13,P15,1,whisper,1.0,Mahnoor,0,,1
+afe64ebc6593,,S13,P18,1,manual,0.887,Mahnoor (blind golden set),0,,0
+80b924924ae2,,S13,P19,1,manual,0.373,Mahnoor,0,,0
+8673e30228ee,,S13,P20,1,manual,0.4,Mahnoor (blind golden set),0,,0
+9038606ab314,,S13,P25,1,whisper,0.272,Mahnoor,0,,1
+8a9149b9406e,,S13,P28,1,whisper,1.0,Mahnoor,0,,1
+14ce189fa908,,S13,P26,1,manual,0.233,Mahnoor,0,,0
+46dcd2211347,,S13,P30,1,whisper,1.0,Mahnoor,0,,1
+7ed311890111,,S13,P27,1,whisper,0.61,Mahnoor,0,,1
+49421da4bb05,,S13,P21,1,whisper,0.767,Mahnoor,0,,1
+c249929a8d11,030a1746d20d,S01,P01,1,segment_review,1.0,Mahnoor,0,,0
+fa3d05d1bf79,030a1746d20d,S01,P02,1,segment_review,0.972,Mahnoor,0,,0
+694393b8256a,030a1746d20d,S01,P03,1,segment_review,1.0,Mahnoor,0,,0
+817886ce1ea6,030a1746d20d,S01,P04,1,segment_review,1.0,Mahnoor,0,,0
+72fd40125ffa,030a1746d20d,S01,P05,1,segment_review,1.0,Mahnoor,0,,0
+24328bbb0f23,030a1746d20d,S01,P06,1,segment_review,0.93,Mahnoor,0,,0
+3afb9bd8e3d7,030a1746d20d,S01,P07,1,segment_review,0.971,Mahnoor,0,,0
+fba82478f115,030a1746d20d,S01,P08,1,segment_review,0.974,Mahnoor,0,,0
+e690e2196962,030a1746d20d,S01,P09,1,segment_review,0.882,Mahnoor,0,,0
+f5fa26581ebb,030a1746d20d,S01,P10,1,segment_review,0.967,Mahnoor,0,,0
+47960ecdc98b,030a1746d20d,S01,P11,1,segment_review,0.967,Mahnoor,0,,0
+2d532ad517a3,030a1746d20d,S01,P12,1,segment_review,0.955,Mahnoor,0,,0
+9b543551979e,030a1746d20d,S01,P13,1,segment_review,1.0,Mahnoor,0,,0
+03e5286ad2a9,030a1746d20d,S01,P14,1,segment_review,1.0,Mahnoor,0,,0
+23bbac6bb6ae,030a1746d20d,S01,P15,1,segment_review,1.0,Mahnoor,0,,0
+78eed78c73f4,030a1746d20d,S01,P16,1,segment_review,0.929,Mahnoor,0,,0
+699abf43435e,030a1746d20d,S01,P17,1,segment_review,0.863,Mahnoor,0,,0
+4f2fa1e4d1ae,030a1746d20d,S01,P18,1,segment_review,0.925,Mahnoor,0,,0
+8117f9f62b24,030a1746d20d,S01,P19,1,segment_review,0.267,Mahnoor,0,,0
+76626f68a40e,030a1746d20d,S01,P20,1,segment_review,0.8,Mahnoor,0,,0
+f8f449689d36,030a1746d20d,S01,P21,1,segment_review,0.967,Mahnoor,0,,0
+cbb63efa8cb6,030a1746d20d,S01,P22,1,segment_review,0.812,Mahnoor,0,,0
+ae0495923f45,030a1746d20d,S01,P23,1,segment_review,0.944,Mahnoor,0,,0
+f364588304a4,030a1746d20d,S01,P24,1,segment_review,1.0,Mahnoor,0,,0
+435af2969f18,030a1746d20d,S01,P25,1,segment_review,1.0,Mahnoor,0,,0
+6895d9e26433,030a1746d20d,S01,P26,1,segment_review,0.74,Mahnoor,0,,0
+5fffbd9eabb5,030a1746d20d,S01,P27,1,segment_review,1.0,Mahnoor,0,,0
+08b46945ede6,030a1746d20d,S01,P28,1,segment_review,1.0,Mahnoor,0,,0
+127c6b17f7f6,030a1746d20d,S01,P29,1,segment_review,0.962,Mahnoor,0,,0
+dd8571e95e9a,030a1746d20d,S01,P30,1,segment_review,1.0,Mahnoor,0,,0
+59653875d9bd,33746371e2aa,S02,P16,1,segment_review,0.929,Mahnoor,0,,0
+b5990fd975b8,33746371e2aa,S02,P17,1,segment_review,0.738,Mahnoor,0,,0
+e6bc069914e1,33746371e2aa,S02,P18,1,segment_review,0.925,Mahnoor,0,,0
+6a55a7fc92c2,33746371e2aa,S02,P19,1,segment_review,0.312,Mahnoor,0,,0
+e0f54681b5cf,33746371e2aa,S02,P20,1,segment_review,0.718,Mahnoor,0,,0
+f7a9857856fe,33746371e2aa,S02,P21,1,segment_review,1.0,Mahnoor,0,,0
+fb59936bdfcc,33746371e2aa,S02,P23,1,segment_review,0.574,Mahnoor,0,,0
+e3ca31bdd871,33746371e2aa,S02,P24,1,segment_review,0.567,Mahnoor,0,,0
+b28983d110d9,33746371e2aa,S02,P25,1,segment_review,0.95,Mahnoor,0,,0
+04e6ff9f21b4,33746371e2aa,S02,P26,1,segment_review,0.231,Mahnoor,0,,0
+2a55330bd895,33746371e2aa,S02,P27,1,segment_review,0.816,Mahnoor,0,,0
+5e3995de6912,33746371e2aa,S02,P28,1,segment_review,0.8,Mahnoor,0,,0
+2c57e5ca5068,33746371e2aa,S02,P29,1,segment_review,0.7,Mahnoor,0,,0
+21974476ae4d,33746371e2aa,S02,P29,2,segment_review,0.0,Mahnoor,0,,0
+ce306b04679d,33746371e2aa,S02,P30,1,segment_review,0.929,Mahnoor,0,,0

@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ramz-urdu-vsr"
+version = "0.0.1"
+description = "Ramz (F26-121): Urdu visual speech recognition. Preprocessing pipeline, decoding grammar and demo."
+requires-python = ">=3.12,<3.13"   # mediapipe 0.10.21 is installed and tested on 3.12
+dependencies = [
+    "numpy==1.26.4",                  # mediapipe 0.10.21 needs numpy < 2
+    "scipy==1.17.1",
+    "opencv-contrib-python==4.11.0.86",  # the ONLY OpenCV package; never add opencv-python(-headless) next to it
+    "mediapipe==0.10.21",
+    "pandas>=3.0,<4",
+    "pyarrow>=21,<22",                # pyarrow 22+ needs numpy 2 (see docs/DECISIONS.md D003)
+    "pyyaml>=6",
+    "tqdm>=4",
+    "faster-whisper==1.2.1",          # Stage 2 Silero VAD (bundled ONNX) and Stages 2b/3 Whisper; local only (D017, D018)
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9"]
+demo = ["fastapi", "uvicorn", "python-multipart", "httpx"]   # mirrors src/demo/backend/requirements.txt
+ml = ["torch"]                       # Stage 8 (CUDA build; install with approval)
+review = ["streamlit"]               # Stage 10
+
+[project.scripts]
+ramz = "preprocessing.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["preprocessing*", "decoding*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

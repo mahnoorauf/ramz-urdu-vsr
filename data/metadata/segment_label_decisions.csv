@@ -1,0 +1,48 @@
+segment_id,reviewed_clip_id,phrase_id,decision,trim_start_s,reason
+030a1746d20d_s01,c249929a8d11,P01,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s02,fa3d05d1bf79,P02,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s03,694393b8256a,P03,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s04,817886ce1ea6,P04,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s05,72fd40125ffa,P05,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s06,24328bbb0f23,P06,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s07,3afb9bd8e3d7,P07,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s08,fba82478f115,P08,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s09,e690e2196962,P09,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s10,f5fa26581ebb,P10,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s11,47960ecdc98b,P11,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s12,2d532ad517a3,P12,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s13,9b543551979e,P13,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s14,03e5286ad2a9,P14,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s15,23bbac6bb6ae,P15,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s16,78eed78c73f4,P16,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s17,699abf43435e,P17,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s18,4f2fa1e4d1ae,P18,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s19,8117f9f62b24,P19,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s20,76626f68a40e,P20,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s21,f8f449689d36,P21,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s22,cbb63efa8cb6,P22,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s23,ae0495923f45,P23,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s24,f364588304a4,P24,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s25,435af2969f18,P25,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s26,6895d9e26433,P26,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s27,5fffbd9eabb5,P27,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s28,08b46945ede6,P28,approved,0.0,"rule 5: approved=1, no note"
+030a1746d20d_s29,127c6b17f7f6,P29,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+030a1746d20d_s30,dd8571e95e9a,P30,approved,0.0,"rule 5: approved=1, no note"
+33746371e2aa_s01,a5d8e468ed7c,P16,approved,0.5,rule 2: start moved 0.5 s later (reviewer: cut the first 0.5s because it's the other person speaking)
+33746371e2aa_s02,b5990fd975b8,P17,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+33746371e2aa_s03,e6bc069914e1,P18,approved,0.0,"rule 5: approved=1, no note"
+33746371e2aa_s04,6a55a7fc92c2,P19,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+33746371e2aa_s05,e0f54681b5cf,P20,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+33746371e2aa_s06,f7a9857856fe,P21,approved,0.0,Mahnoor 2026-11-15 follow-up: approve as P21
+33746371e2aa_s07,83e700cf1958,,excluded,0.0,rule 3: no phrase; reviewer note: the video got cut after neechay
+33746371e2aa_s08,e6377c75cd35,,excluded,0.0,rule 3: no phrase; reviewer note: not correct
+33746371e2aa_s09,fb59936bdfcc,P23,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+33746371e2aa_s10,6cd545e1ed41,P24,approved,0.2,rule 2: start moved 0.2 s later (reviewer: cut the first 0.2 s)
+33746371e2aa_s11,b28983d110d9,P25,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+33746371e2aa_s12,04e6ff9f21b4,P26,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+33746371e2aa_s13,2a55330bd895,P27,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+33746371e2aa_s14,5e3995de6912,P28,approved,0.0,Mahnoor 2026-11-15 follow-up: approve as P28
+33746371e2aa_s15,2c57e5ca5068,P29,approved,0.0,Mahnoor 2026-11-15 follow-up: it is P29; the P28 note belonged to s14 (slipped one row)
+33746371e2aa_s16,fae2239c3cc7,P29,approved,0.5,rule 2: start moved 0.5 s later; Mahnoor 2026-11-15 follow-up: approve as P29 retake
+33746371e2aa_s17,ce306b04679d,P30,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
