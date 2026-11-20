@@ -7,6 +7,15 @@ The result is a yardstick for Ramz's own model. These numbers are about the four
 
 Closed set. For each clip the model gets the list of candidate phrases (default: the 30-phrase recording script from `data/metadata/phrases.csv`) and must pick exactly one, as JSON `{"phrase_id": "P07", "confidence": 0.4}`. The answer is scored against the human label in `data/metadata/labels.csv`.
 
+## Free alternative: by hand in the chat apps (mouth-only)
+
+`prepare_manual.py` makes mouth-only materials for 30 clips (one per phrase) to upload BY HAND to the free ChatGPT, Claude and Gemini chat apps; `score_manual.py` scores the typed answers. Step-by-step instructions are written to `manual/HOW_TO.md`. Everything in `manual/` (images, videos, the answer key, the answers) is git-ignored. This upload is a one-time, limited exception to the privacy rule (docs/DECISIONS.md D041): mouth crops only, no audio, no full faces, no names.
+
+```
+python Models_Comparison/prepare_manual.py      # writes Models_Comparison/manual/
+python Models_Comparison/score_manual.py        # after answers.csv is filled in
+```
+
 ## Before you run it for real: faces leave this computer
 
 A real run sends frames (or, for Gemini, the whole silent video) of people's faces to OpenAI, Anthropic, the Llama host and Google. The project rule (`CLAUDE.md` rule 4, and the open ethics/IRB item) says face videos are not uploaded without consent and approval. So real runs refuse to start unless you pass `--confirm-upload`. Get the supervisor's and the speakers' OK first. Safer first step: the cartoon clip (no real person).
