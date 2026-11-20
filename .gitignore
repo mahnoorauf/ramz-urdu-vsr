@@ -232,6 +232,9 @@ data/exports/
 reports/
 .cache/
 *.mp4
+# The only exceptions: the two cartoon-clip videos on the Home page (no real person on screen)
+!src/demo/frontend/public/ramz-pipeline-demo.mp4
+!src/demo/frontend/public/ramz-how-to-use.mp4
 *.avi
 *.mov
 *.mkv
