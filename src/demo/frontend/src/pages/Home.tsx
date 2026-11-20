@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Urdu } from "../components/Urdu";
 import { Viewfinder } from "../components/Viewfinder";
 import { usePageTitle } from "../hooks";
@@ -59,12 +59,12 @@ const VIDEOS = [
     poster: asset("ramz-how-to-use-poster.jpg"),
     aria: "Video showing how to use the Ramz demo page: add a clip, read it, and see the phrase",
     intro:
-      "A 59-second recording of the real demo page. The clip is a cartoon character, so no real person is on screen.",
+      "A 1-minute recording of the real demo page, ending in a preview of the result Ramz will show. The clip is a cartoon character, so no real person is on screen.",
     note: (
       <>
-        <b>What is real here:</b> this is a recording of the actual Ramz page, clicks and all. It is in demo mode, so the
-        phrase it shows is a sample, not read from the lips, and it can differ from the clip. The trained model is not
-        connected yet.
+        <b>What is real here:</b> the page, the clicks, the upload and the error message are the actual Ramz demo. The
+        phrase in the result is a <b>preview</b> of what we expect the trained model to show for this clip, and the
+        confidence is an example. The model is not connected yet, so this is not a model result.
       </>
     ),
     transcript: [
@@ -72,7 +72,7 @@ const VIDEOS = [
       "Add a clip: upload a file, or record one with your webcam. Use one speaker facing the camera, saying one phrase.",
       "The clip plays without sound, so you can check it is the right one.",
       "Press Read this clip.",
-      "Ramz shows the Urdu phrase with Roman Urdu, English and a confidence score. In demo mode the phrase is only a sample, so it can differ from the clip. With the trained model connected, it will come from the lips.",
+      "Ramz shows the Urdu phrase with Roman Urdu, English and a confidence score. In the video this is a preview of the expected result, with an example confidence. The trained model is not connected yet.",
       "The Phrases page lists every phrase Ramz knows, with a search box.",
       "If a file can't be used, Ramz says why and what to do. Your clip is read for this request only, then deleted. Nothing is saved.",
     ],
@@ -162,6 +162,42 @@ function SeeItWork() {
   );
 }
 
+// A small silent loop at the top of the landing page, so the first thing a visitor sees is the product being used.
+function HeroVideo() {
+  const ref = useRef<HTMLVideoElement>(null);
+  // Autoplay is motion the visitor did not ask for, so it is skipped when their system asks to reduce motion.
+  const [autoplay] = useState(
+    () => typeof window.matchMedia !== "function" || !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || !autoplay) return;
+    video.muted = true; // browsers only allow autoplay for muted video, and this one has no sound anyway
+    video.play().catch(() => undefined); // if the browser still refuses, the poster and the controls are there
+  }, [autoplay]);
+  return (
+    <figure className="mt-8 max-w-md">
+      <div className="rounded-3xl bg-linear-to-br from-lilac via-blush to-peach p-2 shadow-md shadow-grape/10">
+        <video
+          ref={ref}
+          autoPlay={autoplay}
+          muted
+          loop
+          playsInline
+          controls
+          preload="auto"
+          poster={asset("ramz-how-to-use-poster.jpg")}
+          aria-label="Silent tour of the Ramz demo page: add a clip, read it, and see the phrase"
+          className="aspect-video w-full rounded-2xl bg-ink"
+        >
+          <source src={asset("ramz-how-to-use.mp4")} type="video/mp4" />
+        </video>
+      </div>
+      <figcaption className="mt-2 text-sm text-muted">A one-minute tour of the demo. Use full screen to see it bigger.</figcaption>
+    </figure>
+  );
+}
+
 export function Home() {
   usePageTitle("Ramz: Urdu lip reading");
   return (
@@ -184,6 +220,7 @@ export function Home() {
               See the phrases
             </a>
           </div>
+          <HeroVideo />
         </div>
 
         <figure className="text-center">
