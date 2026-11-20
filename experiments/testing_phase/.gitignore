@@ -1,0 +1,18 @@
+# data and anything derived from the clips: never upload
+data/
+feats/
+runs/
+roi/
+landmarks/
+*.npy
+*.npz
+*.mp4
+*.pth
+*.pt
+index.csv
+phrases.csv
+predictions_*.csv
+__pycache__/
+*.pyc
+.venv/
+gpu-env/
