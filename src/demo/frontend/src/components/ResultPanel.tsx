@@ -1,14 +1,29 @@
 import type { ReactNode } from "react";
-import type { ApiRequestError, PredictResult } from "../api";
+import type { ApiRequestError, Arch, ArchId, PredictResult, PrepareResult, RankedPhrase, ReadResult } from "../api";
 import { card, noticeError, noticeWarn } from "../ui";
+import { ArchPicker } from "./ArchPicker";
 import { Urdu } from "./Urdu";
 import { Viewfinder } from "./Viewfinder";
 
+// Real model: the clip is processed first ("prepared"), then read by the architecture the person chooses.
+// Demo (mock) mode keeps the one-step flow: idle, reading, done.
 export type ReadState =
   | { kind: "idle" }
-  | { kind: "reading" }
-  | { kind: "done"; result: PredictResult }
+  | { kind: "preparing" }
+  | { kind: "prepared"; prep: PrepareResult }
+  | { kind: "reading"; prep?: PrepareResult; arch?: ArchId }
+  | { kind: "done"; result: PredictResult | ReadResult; prep?: PrepareResult }
   | { kind: "error"; error: ApiRequestError };
+
+// Plain words for the quality notes the preprocessing gives (the clip passed, but the answer may be weaker).
+function plainWarning(w: string): string {
+  if (w.startsWith("length")) return "The speech is shorter or longer than the clips Ramz was trained on, so the answer may be less reliable.";
+  if (w.includes("clipped")) return "The mouth is close to the edge of the picture.";
+  if (w.includes("occluded")) return "Something may be covering part of the mouth.";
+  if (w.includes("face_gaps")) return "The face was lost in some frames.";
+  if (w.includes("vfr")) return "The video's frame rate varied and was corrected.";
+  return w;
+}
 
 // What went wrong, in plain words, and what to do about it. The server's own message follows the title.
 const HELP: Record<string, { title: string; tip: string }> = {
@@ -23,6 +38,8 @@ const HELP: Record<string, { title: string; tip: string }> = {
   UNREADABLE: { title: "This file can't be read", tip: "Export the clip again as mp4, or record it with the webcam." },
   NO_FILE: { title: "No clip added", tip: "Add a clip first." },
   NETWORK: { title: "The Ramz server isn't reachable", tip: "Start the backend, then try again." },
+  SESSION_EXPIRED: { title: "The clip is no longer available", tip: "Choose Process this clip to prepare it again." },
+  BAD_REQUEST: { title: "Choose a model", tip: "Process the clip, then choose A, B or C." },
   MODEL_NOT_CONNECTED: { title: "The model isn't connected", tip: "Restart the server in demo mode to get sample phrases." },
   INTERNAL: { title: "Something went wrong", tip: "Try again. If it keeps happening, restart the server." },
 };
@@ -54,7 +71,27 @@ function Confidence({ value }: { value: number }) {
   );
 }
 
-export function ResultPanel({ state }: { state: ReadState }) {
+function MouthPreview({ url }: { url: string }) {
+  return (
+    <figure className="mx-auto mt-6 max-w-52">
+      <video src={url} controls muted loop playsInline className="w-full rounded-2xl bg-ink" />
+      <figcaption className="mt-1 text-sm text-muted">The mouth crop the models see.</figcaption>
+    </figure>
+  );
+}
+
+export function ResultPanel({
+  state,
+  archs,
+  onChoose,
+}: {
+  state: ReadState;
+  archs?: Arch[]; // given only with the real model (two-step flow)
+  onChoose?: (arch: ArchId) => void;
+}) {
+  const twoStep = !!archs && archs.length > 0 && !!onChoose;
+  const picker = (chosen?: ArchId, busy = false) =>
+    twoStep ? <ArchPicker archs={archs} chosen={chosen} busy={busy} onChoose={onChoose} /> : null;
   return (
     <section aria-labelledby="result-heading" className={`min-h-72 ${card}`}>
       <h2 id="result-heading" className="mb-5 inline-block rounded-full bg-mint px-4 py-1 text-xl font-semibold">
@@ -65,18 +102,51 @@ export function ResultPanel({ state }: { state: ReadState }) {
           <Stage>
             <Viewfinder className="grid min-h-60 place-items-center">
               <p className="max-w-xs text-center text-ink">
-                Add a clip and choose Read this clip. The Urdu phrase will appear here.
+                {twoStep
+                  ? "Add a clip and choose Process this clip. Then you choose which model reads it."
+                  : "Add a clip and choose Read this clip. The Urdu phrase will appear here."}
               </p>
             </Viewfinder>
           </Stage>
         )}
 
-        {state.kind === "reading" && (
+        {state.kind === "preparing" && (
           <Stage>
             <Viewfinder reading className="grid min-h-60 place-items-center">
-              <p className="text-center text-lg font-semibold">Reading the clip…</p>
+              <p className="text-center text-lg font-semibold">Processing the clip: finding the face and the mouth…</p>
             </Viewfinder>
           </Stage>
+        )}
+
+        {state.kind === "prepared" && (
+          <div>
+            <p className="text-lg font-semibold">The clip is ready.</p>
+            {state.prep.warnings.length > 0 && (
+              <div className={`mt-3 ${noticeWarn}`}>
+                <p className="font-semibold">It passed the checks, with notes:</p>
+                <ul className="list-disc pl-5">
+                  {state.prep.warnings.map((w) => (
+                    <li key={w}>{plainWarning(w)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {state.prep.mouth_preview_url && <MouthPreview url={state.prep.mouth_preview_url} />}
+            {picker()}
+          </div>
+        )}
+
+        {state.kind === "reading" && (
+          <div>
+            <Stage>
+              <Viewfinder reading className="grid min-h-60 place-items-center">
+                <p className="text-center text-lg font-semibold">
+                  {state.arch ? `Reading the clip with model ${state.arch}…` : "Reading the clip…"}
+                </p>
+              </Viewfinder>
+            </Stage>
+            {picker(state.arch, true)}
+          </div>
         )}
 
         {state.kind === "error" && (
@@ -87,19 +157,66 @@ export function ResultPanel({ state }: { state: ReadState }) {
           </div>
         )}
 
-        {state.kind === "done" && <Done result={state.result} />}
+        {state.kind === "done" && (
+          <Done
+            result={state.result}
+            preview={state.prep?.mouth_preview_url ?? null}
+            prepMs={state.prep?.processing_ms}
+            afterResult={picker("arch" in state.result ? state.result.arch : undefined)}
+          />
+        )}
       </div>
     </section>
   );
 }
 
-function Done({ result }: { result: PredictResult }) {
+function scoreText(r: RankedPhrase): string {
+  return r.score_kind === "confidence" ? `${Math.round(r.score * 100)}%` : `margin ${r.score >= 0 ? "+" : ""}${r.score.toFixed(2)}`;
+}
+
+function TopThree({ items, arch }: { items: RankedPhrase[]; arch: ArchId }) {
+  return (
+    <div className="mx-auto mt-6 max-w-sm text-left">
+      <h3 className="text-sm font-semibold">The three closest phrases</h3>
+      <ol className="mt-1 divide-y divide-lilac">
+        {items.map((r) => (
+          <li key={r.phrase_id} className="flex items-baseline justify-between gap-3 py-1">
+            <span>
+              <span className="font-semibold">{r.phrase_roman}</span> <span className="text-muted">({r.phrase_english})</span>
+            </span>
+            <span className="shrink-0 text-sm tabular-nums">{scoreText(r)}</span>
+          </li>
+        ))}
+      </ol>
+      {arch === "A" && (
+        <p className="mt-1 text-sm text-muted">
+          Model A gives an SVM margin, a distance from its decision line. It is not a percentage, so only the order matters.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Done({
+  result,
+  preview,
+  prepMs,
+  afterResult,
+}: {
+  result: PredictResult | ReadResult;
+  preview: string | null;
+  prepMs?: number;
+  afterResult?: ReactNode; // the model picker: sits right under the answer, above the mouth video
+}) {
   const isSample = result.mode === "mock";
+  const read = "top3" in result ? result : null; // two-step result (real model)
+  const previewUrl = read ? preview : (result as PredictResult).mouth_preview_url;
   return (
     <div className="text-center">
+      {read && <p className="mb-2 text-sm font-semibold">Read by model {read.arch}: {read.arch_name}</p>}
       <Stage>
         {/* key restarts the focus-in reveal for every new result */}
-        <Viewfinder key={`${result.phrase_id}-${result.processing_ms}`} className="come-into-focus px-4 py-6">
+        <Viewfinder key={`${result.phrase_id}-${read?.arch ?? ""}-${result.processing_ms}`} className="come-into-focus px-4 py-6">
           <p>
             {/* Arbitrary sizes on purpose: named sizes (text-5xl) carry line-height 1 and would squash the Urdu line height, clipping Nastaliq's tall strokes. */}
             <Urdu className="block text-[3rem] text-ink md:text-[3.75rem]">{result.phrase_urdu}</Urdu>
@@ -111,6 +228,7 @@ function Done({ result }: { result: PredictResult }) {
       <p className="text-muted">{result.phrase_english}</p>
 
       {result.confidence !== null && <Confidence value={result.confidence} />}
+      {read && <TopThree items={read.top3} arch={read.arch} />}
 
       {isSample && (
         <p className={`mx-auto mt-6 max-w-sm font-semibold ${noticeWarn}`}>
@@ -118,24 +236,21 @@ function Done({ result }: { result: PredictResult }) {
         </p>
       )}
 
-      {result.mouth_preview_url && (
-        <figure className="mx-auto mt-6 max-w-xs">
-          <video
-            src={result.mouth_preview_url}
-            controls
-            muted
-            loop
-            playsInline
-            className="w-full rounded-2xl bg-ink"
-          />
-          <figcaption className="mt-1 text-sm text-muted">The mouth crop the model saw.</figcaption>
-        </figure>
+      {read && (
+        <p className="mx-auto mt-4 max-w-sm text-sm text-muted">
+          Ramz always picks one of its 30 trained phrases, even if the person said something else.
+        </p>
       )}
+
+      {afterResult}
+
+      {previewUrl && <MouthPreview url={previewUrl} />}
 
       <p className="mt-6 text-sm text-muted">
         {[
           result.processing_ms >= 1 ? `Read in ${result.processing_ms} ms.` : null,
-          result.duration_s !== null ? `Clip length ${result.duration_s} seconds.` : null,
+          !read && (result as PredictResult).duration_s !== null ? `Clip length ${(result as PredictResult).duration_s} seconds.` : null,
+          prepMs !== undefined ? `Processing took ${prepMs} ms.` : null,
         ]
           .filter(Boolean)
           .join(" ")}

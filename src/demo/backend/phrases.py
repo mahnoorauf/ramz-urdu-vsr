@@ -42,6 +42,18 @@ def _clean(value: Optional[str]) -> str:
     return " ".join((value or "").split())
 
 
+def restrict_to(table: PhraseTable, ids) -> PhraseTable:
+    """The table with only the phrases whose id is in `ids` (the phrases the trained model can read).
+    The grammar total stays as it is: it describes the grammar, not the recorded list."""
+    keep = tuple(p for p in table.phrases if p.id in set(ids))
+    return PhraseTable(
+        phrases=keep,
+        grammar_phrases=table.grammar_phrases,
+        words_recorded=len({w for p in keep for w in p.roman.split()}),
+        words_grammar=table.words_grammar,
+    )
+
+
 def load_phrase_table(path: Optional[os.PathLike] = None) -> PhraseTable:
     csv_path = Path(path or os.environ.get("RAMZ_PHRASES_CSV") or DEFAULT_CSV)
     with csv_path.open(newline="", encoding="utf-8-sig") as f:

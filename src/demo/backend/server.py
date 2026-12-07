@@ -2,7 +2,12 @@
 
     GET  /api/health    mode (mock or model), limits the page should show
     GET  /api/phrases   the phrase list, read from data/metadata/phrases.csv
-    POST /api/predict   multipart form field "video" -> the most probable Urdu phrase
+    POST /api/predict   multipart form field "video" -> the most probable Urdu phrase (one call, default model)
+
+  Two-step flow (real model only, RAMZ_PREDICTOR=model): preprocess first, then choose the architecture.
+    POST /api/prepare   multipart form field "video" -> token, quality verdict, mouth preview
+    POST /api/read      JSON {"token", "arch": "A"|"B"|"C"} -> the top-3 phrases from that architecture
+    DELETE /api/session/{token}   forget a prepared clip
 
 Run from the repo root:
     uvicorn --app-dir src/demo/backend server:app --port 8000
@@ -29,8 +34,9 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from phrases import PhraseTable, load_phrase_table
+from phrases import PhraseTable, load_phrase_table, restrict_to
 from predictors import MockPredictor, ModelNotConnected, ModelPredictor, Predictor, RejectedClip
+from ramz_runtime import SessionExpired
 
 # Keep these equal to ingest.py (tests/test_demo_api.py checks it), so the demo accepts exactly the
 # clips the dataset pipeline accepts.
@@ -77,11 +83,18 @@ class Limits(BaseModel):
     extensions: list[str]
 
 
+class ArchOut(BaseModel):
+    id: str
+    name: str
+
+
 class HealthOut(BaseModel):
     status: Literal["ok"]
     mode: str
     duration_check: bool
     limits: Limits
+    arch_choice: bool = False            # true when the page should offer the A / B / C choice
+    architectures: list[ArchOut] = []
 
 
 class PredictOut(BaseModel):
@@ -95,6 +108,48 @@ class PredictOut(BaseModel):
     mouth_preview_url: Optional[str]  # data: URL of a short mp4 (what the model saw), or null
     processing_ms: int
     duration_s: Optional[float]
+
+
+class PrepareOut(BaseModel):
+    status: Literal["ok"]
+    mode: str
+    token: str
+    quality: str                          # "pass" or "warning"
+    warnings: list[str]
+    n_frames: int                         # mouth frames kept
+    mouth_preview_url: Optional[str]
+    processing_ms: int
+    duration_s: Optional[float]
+    architectures: list[ArchOut]
+
+
+class ReadIn(BaseModel):
+    token: str
+    arch: Literal["A", "B", "C"]
+
+
+class RankedOut(BaseModel):
+    rank: int
+    phrase_id: str
+    phrase_urdu: str
+    phrase_roman: str
+    phrase_english: str
+    score: float
+    score_kind: Literal["confidence", "margin"]   # confidence: 0..1 (B, C). margin: SVM distance, NOT a probability (A)
+
+
+class ReadOut(BaseModel):
+    status: Literal["ok"]
+    mode: str
+    arch: str
+    arch_name: str
+    phrase_id: str
+    phrase_urdu: str
+    phrase_roman: str
+    phrase_english: str
+    confidence: Optional[float]           # only for B and C (null for A)
+    top3: list[RankedOut]
+    processing_ms: int
 
 
 def parse_duration(value) -> Optional[float]:
@@ -158,6 +213,11 @@ def create_app(
     max_bytes = int(max_mb * 1024 * 1024)
     ext_list = ", ".join(e.lstrip(".") for e in sorted(VIDEO_EXT))
 
+    pipeline = getattr(predictor, "pipeline", None)       # set by ModelPredictor: the two-step flow needs it
+    archs = [ArchOut(id=i, name=n) for i, n in pipeline.architectures] if pipeline is not None else []
+    # With the real model the phrase page lists only the phrases the model was trained on (P01..P30).
+    shown = restrict_to(table, pipeline.label_ids) if pipeline is not None else table
+
     app = FastAPI(title="Ramz demo API", version="0.1.0")
 
     @app.exception_handler(ApiError)
@@ -166,7 +226,10 @@ def create_app(
                             content={"status": "error", "code": exc.code, "message": exc.message})
 
     @app.exception_handler(RequestValidationError)
-    async def _no_file(_: Request, exc: RequestValidationError):
+    async def _no_file(request: Request, exc: RequestValidationError):
+        if request.url.path == "/api/read":
+            return JSONResponse(status_code=400, content={
+                "status": "error", "code": "BAD_REQUEST", "message": "Choose A, B or C for a clip that was just added."})
         return JSONResponse(status_code=400, content={
             "status": "error", "code": "NO_FILE", "message": "Add a video file to read."})
 
@@ -180,50 +243,55 @@ def create_app(
         return HealthOut(
             status="ok", mode=predictor.mode, duration_check=shutil.which("ffprobe") is not None,
             limits=Limits(min_duration_s=MIN_DURATION_S, max_duration_s=MAX_DURATION_S,
-                          max_upload_mb=max_mb, extensions=sorted(VIDEO_EXT)))
+                          max_upload_mb=max_mb, extensions=sorted(VIDEO_EXT)),
+            arch_choice=pipeline is not None, architectures=archs)
 
     @app.get("/api/phrases", response_model=PhrasesOut)
     def phrases():
         return PhrasesOut(
             phrases=[PhraseOut(id=p.id, urdu=p.urdu, roman=p.roman, english=p.english,
-                               word_count=p.word_count) for p in table.phrases],
-            counts=Counts(recorded_phrases=len(table.phrases), grammar_phrases=table.grammar_phrases,
-                          words_recorded=table.words_recorded, words_grammar=table.words_grammar))
+                               word_count=p.word_count) for p in shown.phrases],
+            counts=Counts(recorded_phrases=len(shown.phrases), grammar_phrases=shown.grammar_phrases,
+                          words_recorded=shown.words_recorded, words_grammar=shown.words_grammar))
 
-    @app.post("/api/predict", response_model=PredictOut)
-    def predict(video: UploadFile = File(...)):
+    def receive_clip(video: UploadFile, work: Path) -> tuple[Path, Optional[float]]:
+        """Save the upload into the request's temporary folder and run the file-level checks."""
         suffix = Path(video.filename or "").suffix.lower()
         if suffix not in VIDEO_EXT:
             raise ApiError(415, "UNSUPPORTED_TYPE",
                            f"This file type isn't supported. Use one of: {ext_list}.")
+        clip = work / f"clip{suffix}"  # never reuse the client's file name
+        size = 0
+        with clip.open("wb") as out:
+            while chunk := video.file.read(CHUNK):
+                size += len(chunk)
+                if size > max_bytes:
+                    raise ApiError(413, "TOO_LARGE",
+                                   f"This file is larger than {max_mb:g} MB. "
+                                   "Trim the clip to the phrase and try again.")
+                out.write(chunk)
+        if size == 0:
+            raise ApiError(422, "UNREADABLE", "The file is empty.")
 
+        readable, duration = probe_video(clip)
+        if not readable:
+            raise ApiError(422, "UNREADABLE",
+                           "This file can't be read as a video. Try exporting it again as mp4.")
+        if duration is not None and duration < MIN_DURATION_S:
+            raise ApiError(422, "TOO_SHORT",
+                           f"The clip is {duration:.1f} seconds long. "
+                           f"Ramz needs at least {MIN_DURATION_S:g} seconds.")
+        if duration is not None and duration > MAX_DURATION_S:
+            raise ApiError(422, "TOO_LONG",
+                           f"The clip is {duration:.1f} seconds long. Ramz reads clips up to "
+                           f"{MAX_DURATION_S:g} seconds. Trim it to the phrase.")
+        return clip, duration
+
+    @app.post("/api/predict", response_model=PredictOut)
+    def predict(video: UploadFile = File(...)):
         with tempfile.TemporaryDirectory(prefix="ramz_") as tmp:
             work = Path(tmp)
-            clip = work / f"clip{suffix}"  # never reuse the client's file name
-            size = 0
-            with clip.open("wb") as out:
-                while chunk := video.file.read(CHUNK):
-                    size += len(chunk)
-                    if size > max_bytes:
-                        raise ApiError(413, "TOO_LARGE",
-                                       f"This file is larger than {max_mb:g} MB. "
-                                       "Trim the clip to the phrase and try again.")
-                    out.write(chunk)
-            if size == 0:
-                raise ApiError(422, "UNREADABLE", "The file is empty.")
-
-            readable, duration = probe_video(clip)
-            if not readable:
-                raise ApiError(422, "UNREADABLE",
-                               "This file can't be read as a video. Try exporting it again as mp4.")
-            if duration is not None and duration < MIN_DURATION_S:
-                raise ApiError(422, "TOO_SHORT",
-                               f"The clip is {duration:.1f} seconds long. "
-                               f"Ramz needs at least {MIN_DURATION_S:g} seconds.")
-            if duration is not None and duration > MAX_DURATION_S:
-                raise ApiError(422, "TOO_LONG",
-                               f"The clip is {duration:.1f} seconds long. Ramz reads clips up to "
-                               f"{MAX_DURATION_S:g} seconds. Trim it to the phrase.")
+            clip, duration = receive_clip(video, work)
 
             started = time.perf_counter()
             try:
@@ -240,6 +308,56 @@ def create_app(
             status="ok", mode=predictor.mode, phrase_id=p.id, phrase_urdu=p.urdu, phrase_roman=p.roman,
             phrase_english=p.english, confidence=result.confidence, mouth_preview_url=preview,
             processing_ms=elapsed_ms, duration_s=round(duration, 2) if duration is not None else None)
+
+    def need_pipeline():
+        if pipeline is None:
+            raise ApiError(501, "MODEL_NOT_CONNECTED",
+                           "Choosing a model needs the real Ramz model. Start the server with RAMZ_PREDICTOR=model.")
+        return pipeline
+
+    @app.post("/api/prepare", response_model=PrepareOut)
+    def prepare(video: UploadFile = File(...)):
+        pipe = need_pipeline()
+        with tempfile.TemporaryDirectory(prefix="ramz_") as tmp:
+            work = Path(tmp)
+            clip, duration = receive_clip(video, work)
+            started = time.perf_counter()
+            try:
+                prep = pipe.prepare(clip, work)
+            except RejectedClip as e:
+                raise ApiError(422, e.code, e.message)
+            elapsed_ms = int((time.perf_counter() - started) * 1000)
+            preview = _preview_data_url(prep.preview_path)  # read before the folder is deleted
+        return PrepareOut(
+            status="ok", mode=predictor.mode, token=prep.token, quality=prep.quality, warnings=prep.warnings,
+            n_frames=prep.n_frames, mouth_preview_url=preview, processing_ms=elapsed_ms,
+            duration_s=round(duration, 2) if duration is not None else None, architectures=archs)
+
+    @app.post("/api/read", response_model=ReadOut)
+    def read(body: ReadIn):
+        pipe = need_pipeline()
+        started = time.perf_counter()
+        try:
+            reading = pipe.read(body.token, body.arch)
+        except SessionExpired:
+            raise ApiError(410, "SESSION_EXPIRED", "This clip is no longer available. Add it again.")
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        top = reading.ranked[0]
+        return ReadOut(
+            status="ok", mode=predictor.mode, arch=reading.arch, arch_name=reading.arch_name,
+            phrase_id=top.phrase.id, phrase_urdu=top.phrase.urdu, phrase_roman=top.phrase.roman,
+            phrase_english=top.phrase.english,
+            confidence=top.score if top.score_kind == "confidence" else None,
+            top3=[RankedOut(rank=r.rank, phrase_id=r.phrase.id, phrase_urdu=r.phrase.urdu,
+                            phrase_roman=r.phrase.roman, phrase_english=r.phrase.english,
+                            score=r.score, score_kind=r.score_kind) for r in reading.ranked],
+            processing_ms=elapsed_ms)
+
+    @app.delete("/api/session/{token}")
+    def discard(token: str):
+        if pipeline is not None:
+            pipeline.discard(token)
+        return {"status": "ok"}
 
     # Registered last so it never shadows /api. html=True serves index.html at "/".
     if frontend_dist and Path(frontend_dist).is_dir():

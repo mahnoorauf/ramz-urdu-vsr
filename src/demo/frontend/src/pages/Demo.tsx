@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiRequestError, getHealth, predict } from "../api";
+import { ApiRequestError, ArchId, PrepareResult, discardSession, getHealth, predict, prepare, readClip } from "../api";
 import { ModeNotice } from "../components/ModeNotice";
 import { ReadState, ResultPanel } from "../components/ResultPanel";
 import { UploadBox } from "../components/UploadBox";
@@ -18,12 +18,21 @@ export function Demo() {
   usePageTitle("Try Ramz");
   const health = useLoad(getHealth);
   const limits = health.data?.limits;
+  // With the real model the clip is processed first and the person then chooses A, B or C.
+  const archs = health.data?.arch_choice ? health.data.architectures : undefined;
+  const twoStep = !!archs && archs.length > 0;
 
   const [source, setSource] = useState<Source>("upload");
   const [clip, setClip] = useState<File | null>(null);
   const [clipUrl, setClipUrl] = useState<string | null>(null);
   const [state, setState] = useState<ReadState>({ kind: "idle" });
   const abortRef = useRef<AbortController | null>(null);
+  const prepRef = useRef<PrepareResult | null>(null); // the processed clip waiting on the server
+
+  const forgetPrepared = () => {
+    if (prepRef.current) discardSession(prepRef.current.token);
+    prepRef.current = null;
+  };
 
   useEffect(() => {
     if (!clip) {
@@ -35,10 +44,17 @@ export function Demo() {
     return () => URL.revokeObjectURL(url);
   }, [clip]);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+      forgetPrepared();
+    },
+    [],
+  );
 
   const reset = () => {
     abortRef.current?.abort();
+    forgetPrepared();
     setClip(null);
     setState({ kind: "idle" });
   };
@@ -52,6 +68,7 @@ export function Demo() {
   // The server has the final say. These checks only give an instant answer for the common mistakes.
   const accept = (file: File) => {
     abortRef.current?.abort();
+    forgetPrepared();
     const ext = "." + (file.name.split(".").pop() ?? "").toLowerCase();
     if (limits && !limits.extensions.includes(ext)) {
       setClip(null);
@@ -96,7 +113,49 @@ export function Demo() {
     }
   };
 
-  const reading = state.kind === "reading";
+  // Step 1 (real model): preprocess the clip, then wait for the person to choose a model.
+  const processClip = async () => {
+    if (!clip) return;
+    abortRef.current?.abort();
+    forgetPrepared();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setState({ kind: "preparing" });
+    try {
+      const prep = await prepare(clip, controller.signal);
+      prepRef.current = prep;
+      setState({ kind: "prepared", prep });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      setState({
+        kind: "error",
+        error: e instanceof ApiRequestError ? e : new ApiRequestError("INTERNAL", "Something went wrong."),
+      });
+    }
+  };
+
+  // Step 2: read the processed clip with the chosen architecture. It can be repeated with another one.
+  const choose = async (arch: ArchId) => {
+    const prep = prepRef.current;
+    if (!prep) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setState({ kind: "reading", prep, arch });
+    try {
+      setState({ kind: "done", result: await readClip(prep.token, arch, controller.signal), prep });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      if (e instanceof ApiRequestError && e.code === "SESSION_EXPIRED") prepRef.current = null;
+      setState({
+        kind: "error",
+        error: e instanceof ApiRequestError ? e : new ApiRequestError("INTERNAL", "Something went wrong."),
+      });
+    }
+  };
+
+  const reading = state.kind === "reading" || state.kind === "preparing";
+  const showAction = !twoStep || state.kind === "idle" || state.kind === "error" || state.kind === "preparing";
 
   return (
     <>
@@ -169,9 +228,11 @@ export function Demo() {
                 {clip.name}, {formatSize(clip.size)}. Played without sound.
               </p>
               <div className="mt-4 flex flex-wrap gap-3">
-                <button type="button" onClick={read} disabled={reading} className={btnPrimary}>
-                  {reading ? "Reading…" : "Read this clip"}
-                </button>
+                {showAction && (
+                  <button type="button" onClick={twoStep ? processClip : read} disabled={reading} className={btnPrimary}>
+                    {twoStep ? (reading ? "Processing…" : "Process this clip") : reading ? "Reading…" : "Read this clip"}
+                  </button>
+                )}
                 <button type="button" onClick={reset} disabled={reading} className={btnSecondary}>
                   {source === "upload" ? "Choose another clip" : "Record again"}
                 </button>
@@ -180,11 +241,13 @@ export function Demo() {
           )}
         </section>
 
-        <ResultPanel state={state} />
+        <ResultPanel state={state} archs={twoStep ? archs : undefined} onChoose={twoStep ? choose : undefined} />
       </div>
 
       <p className="mt-12 max-w-[64ch] text-muted">
-        Your clip is read for this request only and deleted when Ramz is done. Nothing is saved.
+        {twoStep
+          ? "Your video is deleted as soon as it is processed. Only the mouth crop is kept in the server's memory for a few minutes so you can try the other models, and then it is forgotten. Nothing is saved."
+          : "Your clip is read for this request only and deleted when Ramz is done. Nothing is saved."}
       </p>
     </>
   );

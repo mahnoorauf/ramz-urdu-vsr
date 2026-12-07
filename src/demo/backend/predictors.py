@@ -12,6 +12,7 @@ shows a banner and a "Sample result" tag. Never present a mock result as a recog
 from __future__ import annotations
 
 import hashlib
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Protocol
@@ -92,29 +93,34 @@ class MockPredictor:
 
 
 class ModelPredictor:
-    """The real thing. Not connected yet.
+    """The real model (ramz_runtime.RamzPipeline): raw clip -> preprocessing -> A, B or C -> phrase.
 
-    To connect it, implement predict() like this (all pieces already exist in the repo):
-
-      1. Preprocess with the same code that built the dataset:
-             import ingest   # src/preprocessing/ingest.py
-             row = ingest.process(clip, {"speaker": "DEMO", "phrase_id": "NA", "take": 1,
-                                         "label_source": "demo"}, work_dir, ingest.CONFIG)
-         If row["status"] == "REJECTED": raise rejection_from_reasons(row["reasons"]).
-      2. crops = numpy.load(row["crops"])     # (frames, 96, 96) uint8 grayscale, 25 fps, no audio
-      3. Run the trained model on crops, decode with the phrase grammar (src/decoding/grammar.py),
-         and return Prediction(phrase=<table.by_id(...)>, confidence=<score>).
-      4. Optional: write the crops to an mp4 in work_dir and pass it as mouth_preview_path so the
-         page can show what the model saw.
+    /api/predict reads the clip in one call with the default architecture (RAMZ_DEFAULT_ARCH, B unless set).
+    The page's two-step flow (/api/prepare, then /api/read with the chosen architecture) uses the same object.
     """
 
     mode = "model"
 
-    def __init__(self, table: PhraseTable):
-        self._table = table
+    def __init__(self, table: PhraseTable, pipeline=None):
+        # Without a pipeline and without RAMZ_CODE_DIR the model is simply "not connected": every request then
+        # answers MODEL_NOT_CONNECTED (501). With RAMZ_CODE_DIR set, the real pipeline is built from the environment.
+        if pipeline is None and os.environ.get("RAMZ_CODE_DIR"):
+            import ramz_runtime
+            pipeline = ramz_runtime.from_env(table)
+        self.pipeline = pipeline
 
     def predict(self, clip: Path, work_dir: Path) -> Prediction:
-        raise ModelNotConnected(
-            "The Ramz model is not connected to the demo yet. "
-            "Start the server without RAMZ_PREDICTOR=model to use sample results."
-        )
+        if self.pipeline is None:
+            raise ModelNotConnected(
+                "The Ramz model is not connected to the demo yet. "
+                "Start the server without RAMZ_PREDICTOR=model to use sample results, "
+                "or start it with experiments/end_to_end/run_demo.bat to use the real model."
+            )
+        prep = self.pipeline.prepare(clip, work_dir)
+        try:
+            reading = self.pipeline.read(prep.token, self.pipeline.default_arch)
+        finally:
+            self.pipeline.discard(prep.token)
+        top = reading.ranked[0]
+        conf = top.score if top.score_kind == "confidence" else None   # an SVM margin is not a probability
+        return Prediction(phrase=top.phrase, confidence=conf, mouth_preview_path=prep.preview_path)
