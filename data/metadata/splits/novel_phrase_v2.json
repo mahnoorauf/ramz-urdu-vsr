@@ -1,0 +1,171 @@
+{
+  "dataset_hash": "7316917f978010c1",
+  "seed": 1337,
+  "method": "sticky (frozen folds kept; new speakers placed by the objective)",
+  "cost": 0.9195,
+  "folds": {
+    "S01": 0,
+    "S06": 0,
+    "S02": 1,
+    "S04": 1,
+    "S09": 1,
+    "S03": 2,
+    "S07": 2,
+    "S11": 2,
+    "S05": 3,
+    "S12": 3,
+    "S08": 4,
+    "S10": 4,
+    "S13": 4,
+    "S17": 1,
+    "S15": 3,
+    "S16": 0,
+    "S14": 4
+  },
+  "validation": {
+    "0": "S13",
+    "1": "S05",
+    "2": "S12",
+    "3": "S03",
+    "4": "S07"
+  },
+  "loso_validation": {
+    "S01": "S16",
+    "S02": "S11",
+    "S03": "S08",
+    "S04": "S07",
+    "S05": "S06",
+    "S06": "S05",
+    "S07": "S03",
+    "S08": "S01",
+    "S09": "S17",
+    "S10": "S12",
+    "S11": "S13",
+    "S12": "S09",
+    "S13": "S15",
+    "S14": "S02",
+    "S15": "S16",
+    "S16": "S11",
+    "S17": "S16"
+  },
+  "withheld": [
+    "P02",
+    "P04",
+    "P30"
+  ],
+  "baseline": {
+    "method": "StratifiedGroupKFold (scikit-learn)",
+    "best_random_state": 2159,
+    "cost": 0.8925,
+    "folds": {
+      "S01": 0,
+      "S02": 1,
+      "S03": 2,
+      "S04": 1,
+      "S05": 3,
+      "S06": 4,
+      "S07": 1,
+      "S08": 3,
+      "S09": 2,
+      "S10": 2,
+      "S11": 4,
+      "S12": 1,
+      "S13": 4,
+      "S14": 4,
+      "S15": 3,
+      "S16": 2,
+      "S17": 0
+    }
+  },
+  "stats": {
+    "clips": [
+      90,
+      106,
+      90,
+      89,
+      76
+    ],
+    "women": [
+      2,
+      2,
+      0,
+      1,
+      1
+    ],
+    "warns": [
+      8,
+      21,
+      9,
+      2,
+      7
+    ],
+    "coverage": [
+      30,
+      30,
+      30,
+      30,
+      30
+    ],
+    "shortfall": 0,
+    "zero_train": 0
+  },
+  "baseline_stats": {
+    "clips": [
+      90,
+      75,
+      98,
+      90,
+      98
+    ],
+    "women": [
+      2,
+      1,
+      2,
+      1,
+      0
+    ],
+    "warns": [
+      21,
+      9,
+      7,
+      5,
+      5
+    ],
+    "coverage": [
+      30,
+      30,
+      30,
+      30,
+      30
+    ],
+    "shortfall": 0,
+    "zero_train": 0
+  },
+  "created": "2026-12-10T20:28:07+00:00",
+  "config_splits": {
+    "min_train_reps": 3,
+    "whatsapp_in_eval": false,
+    "qc_fail_in_train": false,
+    "k": 5,
+    "seed": 1337,
+    "search_restarts": 200,
+    "sgkf_states": 1000,
+    "min_val_clips": 10,
+    "cost": {
+      "clip_balance": 1.0,
+      "women_per_fold": 0.5,
+      "warn_spread": 0.05,
+      "phrase_coverage": 0.01,
+      "train_shortfall": 0.05,
+      "zero_train": 1.0
+    },
+    "debug": {
+      "speakers": 2,
+      "phrases": 5
+    }
+  },
+  "scheme": "novel_phrase",
+  "version": 2,
+  "approved_by": "Mahnoor",
+  "frozen_on": "2026-12-10"
+}

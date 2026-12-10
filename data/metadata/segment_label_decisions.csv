@@ -46,3 +46,77 @@ segment_id,reviewed_clip_id,phrase_id,decision,trim_start_s,reason
 33746371e2aa_s15,2c57e5ca5068,P29,approved,0.0,Mahnoor 2026-11-15 follow-up: it is P29; the P28 note belonged to s14 (slipped one row)
 33746371e2aa_s16,fae2239c3cc7,P29,approved,0.5,rule 2: start moved 0.5 s later; Mahnoor 2026-11-15 follow-up: approve as P29 retake
 33746371e2aa_s17,ce306b04679d,P30,approved,0.0,rule 1: note corrects the Whisper draft spelling shown on the review page; official phrases.csv text already matches
+fa8609578eda_s01,6c01eb9a2c8b,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s02,a463477fe6fd,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s03,e243d74097b6,P03,approved,0.0,"Mahnoor 2026-12-10: approved=1, no note"
+fa8609578eda_s04,494411557382,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s05,4c0aa3041cb2,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s06,6f4a1ba92710,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s07,cb0e55eb1a1b,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s08,330ac474ec3c,P10,approved,0.0,"Mahnoor 2026-12-10: approved=1, no note"
+fa8609578eda_s09,1910c152dbd4,P12,approved,0.0,"Mahnoor 2026-12-10: approved=1, no note"
+fa8609578eda_s10,b91f1f162956,P13,approved,0.0,"Mahnoor 2026-12-10: approved=1, no note"
+fa8609578eda_s11,893c49fb0e3a,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s12,7ab201e60dc7,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s13,83aedd68efa4,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s14,e6b4ba34f2f7,P19,approved,0.0,"Mahnoor 2026-12-10: approved=1, no note"
+fa8609578eda_s15,1d260d3c9180,P20,approved,0.0,"Mahnoor 2026-12-10: approved=1, no note"
+fa8609578eda_s16,9ef31fbde7ff,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s17,1a284aabc5f2,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s18,60a15df754f9,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s19,28e2a99f59ec,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s20,849124ae971b,P27,approved,0.0,"Mahnoor 2026-12-10: approved=1, no note"
+fa8609578eda_s21,d82a211a2768,,excluded,0.0,"Mahnoor 2026-12-10: note ""exclude"" (speaker says other words in the segment)"
+fa8609578eda_s22,7eb83128dc75,P30,approved,0.0,"Mahnoor 2026-12-10: approved=1, no note"
+0b9c756009bf_s01,571ede94c031,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s02,6a8d13c7077f,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s03,4339ed0821cb,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s04,4c69adbd3ec4,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s05,0ee36145a860,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s06,c9198faa9edb,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s07,11dbedac47da,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s08,c3bf32c9e1cc,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s09,cb767b333776,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s10,d75ea0d63874,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s11,fd2d186e9575,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s12,e67118a53d09,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s13,b00d5e17e755,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s14,ae1b2207ba0d,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s15,06d07a979ca2,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s16,cc5ff622e54e,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s17,8003b481d5ba,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s18,92c31a260313,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s19,ca787bbb3e8a,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s20,5eed5797b2f8,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s21,9d7c6d426a01,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s22,f65c28e57838,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s23,78637db8502e,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s24,ad171ad386f9,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s25,c388c1d89226,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s26,b085a30e45b3,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s27,38a903f30912,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s28,c2b9272a6bd6,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s29,dcb02b5bd12e,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s30,b06d97a22261,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s31,536033c99a47,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s32,0db0fec026e4,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s33,46bdf6c55b3f,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+0b9c756009bf_s34,d74a6d6f6734,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s01,abfa944ddc31,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s02,845e3b166f89,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s03,1db504263fc4,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s04,ed5c53258265,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s05,81f934aa9528,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s06,e296a4c3618b,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s07,83601c8cb0d5,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s08,16797c3fb4a4,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s09,66b355e95623,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s10,efd0d2e8b169,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s11,0db8699c0cdb,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s12,d41d1244c7db,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s13,b98042af71c2,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s14,84df28e3507c,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s15,05c2e242bb49,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s16,954f393397b8,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s17,28b817a6ba50,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)
+917fdb0e7ead_s18,9cc11eeeb903,,ask,0.0,not reviewed 2026-12-10 (long recording skipped for time before the evaluation)

@@ -299,8 +299,8 @@ qc:                                      # Stage 6: flag, never delete. NOTHING 
 
 export:                                  # `ramz export` (D039): package for training (no faces, no audio, no raw video)
   name: ramz_export
-  version: v1
-  splits_version: 1                      # the frozen split files to include (data/metadata/splits/*_v<n>)
+  version: v2
+  splits_version: 2                   # the frozen split files to include (data/metadata/splits/*_v<n>)
   roi_view: mouth_pretrained             # auto-AVSR-aligned mouth crop, 96 x 96, stored RGB in Stage 5
   gray_weights: [0.2989, 0.587, 0.114]   # torchvision rgb_to_grayscale = auto-AVSR's Grayscale() (R, G, B)
 

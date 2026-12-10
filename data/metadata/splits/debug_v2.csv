@@ -1,0 +1,15 @@
+scheme,fold,clip_id,speaker_id,phrase_id,source_type,qc_status,role,scored,note,dataset_hash
+debug,0,694393b8256a,S01,P03,other_phone,pass,train,False,,7316917f978010c1
+debug,0,72fd40125ffa,S01,P05,other_phone,pass,train,False,,7316917f978010c1
+debug,0,817886ce1ea6,S01,P04,other_phone,pass,train,False,,7316917f978010c1
+debug,0,c249929a8d11,S01,P01,other_phone,pass,train,False,,7316917f978010c1
+debug,0,fa3d05d1bf79,S01,P02,other_phone,pass,train,False,,7316917f978010c1
+debug,0,1f2a3f83ec90,S17,P04,other_phone,pass,test,True,,7316917f978010c1
+debug,0,5bd57c905e5d,S17,P02,other_phone,pass,test,True,,7316917f978010c1
+debug,0,5cc4d7542dea,S17,P05,other_phone,pass,test,True,,7316917f978010c1
+debug,0,9b7109d489b8,S17,P04,other_phone,pass,test,True,,7316917f978010c1
+debug,0,a5927b1f0ce4,S17,P01,other_phone,pass,test,True,,7316917f978010c1
+debug,0,aaecbddf4daf,S17,P02,other_phone,pass,test,True,,7316917f978010c1
+debug,0,cfce934d84ca,S17,P03,other_phone,warn,test,True,,7316917f978010c1
+debug,0,fd094850e74a,S17,P01,other_phone,pass,test,True,,7316917f978010c1
+debug,0,ffd945a0e654,S17,P03,other_phone,pass,test,True,,7316917f978010c1
